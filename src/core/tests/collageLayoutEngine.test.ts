@@ -14,6 +14,7 @@ import {
   calculatePhotoHarmonyScore,
   selectBestCoverPhoto,
   findVacantBackgroundRegion,
+  getPhotoPlacementCoverage,
 } from '../modules/collageLayoutEngine';
 import { resolveDestinationTheme } from '../modules/destinationThemeEngine';
 import { STANDARD_ALBUM_FORMATS } from '../modules/printExportEngine';
@@ -640,5 +641,69 @@ describe('Step 4 Intelligent Editorial Collage and Album Layout Engine Tests', (
       },
     ]);
     assert.strictEqual(fullBleedRegion, null, 'Full-bleed pages must not return a vacant text region');
+  });
+
+  // Test 18: 100% unique photo coverage auto-expands spreads while skipping duplicates
+  it('18. Places 100% of unique uploaded photos across auto-expanded spreads while excluding duplicates', () => {
+    const largeLibrary: CuratedPhotoItem[] = [];
+    for (let i = 0; i < 55; i++) {
+      largeLibrary.push({
+        id: `unique-trip-${i}`,
+        fileName: `trip_${i}.jpg`,
+        fileSizeBytes: 3000000,
+        mimeType: 'image/jpeg',
+        previewUrl: '',
+        uploadedAt: `2026-06-${String((i % 28) + 1).padStart(2, '0')}T12:00:00Z`,
+        exactHash: { method: 'SHA-256', hashHex: `unique-hash-${i}`, byteSize: 3000000 },
+        quality: {
+          width: i % 3 === 0 ? 1800 : 3200,
+          height: i % 3 === 0 ? 2400 : 2100,
+          aspectRatio: i % 3 === 0 ? 0.75 : 1.52,
+          megapixelCount: 6.7,
+          sharpnessScore: 85,
+          exposureScore: 88,
+          resolutionAdequacy: 'print-ready-300dpi',
+          compositionScore: 86,
+          overallQualityGrade: 'exhibition',
+          qualityFlags: [],
+        },
+        scene: {
+          dominantColors: ['#2B5B75', '#D29C6D'],
+          sceneType: i % 4 === 0 ? 'portrait' : 'coastal',
+          timeOfDay: 'golden-hour',
+        },
+        curationDecision: { status: 'included', classification: 'unique', userOverride: false },
+      });
+    }
+
+    // Add 5 exact duplicate soft-excluded photos
+    for (let d = 0; d < 5; d++) {
+      largeLibrary.push({
+        id: `dup-trip-${d}`,
+        fileName: `trip_dup_${d}.jpg`,
+        fileSizeBytes: 3000000,
+        mimeType: 'image/jpeg',
+        previewUrl: '',
+        uploadedAt: '2026-06-15T12:00:00Z',
+        exactHash: { method: 'SHA-256', hashHex: `unique-hash-${d}`, byteSize: 3000000 },
+        curationDecision: {
+          status: 'soft-excluded',
+          classification: 'exact-duplicate',
+          exclusionReason: 'exact-duplicate-copy',
+          userOverride: false,
+        },
+      });
+    }
+
+    // Start with small targetPageCount (8 pages) — engine must auto-expand spreads to fit all 55 unique photos
+    const spreads = generateAlbumLayout(largeLibrary, alibaugTheme, square10x10Format, {
+      targetPageCount: 8,
+    });
+    const coverage = getPhotoPlacementCoverage(largeLibrary, spreads);
+
+    assert.strictEqual(coverage.totalUniqueEligible, 55);
+    assert.strictEqual(coverage.placedCount, 55, 'Every single unique photo must be placed in Studio');
+    assert.strictEqual(coverage.unplacedPhotoIds.length, 0);
+    assert.strictEqual(coverage.duplicatesExcludedCount, 5);
   });
 });

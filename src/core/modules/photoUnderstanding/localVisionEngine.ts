@@ -21,6 +21,7 @@ export interface LocalImageAnalysisOutput {
   timeOfDay?: 'golden-hour' | 'midday-sun' | 'blue-hour' | 'night' | 'overcast';
   detectedFacesCount?: number;
   facePresence?: boolean;
+  focalPoint?: { x: number; y: number };
   localObservations: string[];
 }
 
@@ -109,6 +110,128 @@ export async function detectFacesInImage(
   return null;
 }
 
+interface SpatialPixelProfile {
+  topBlueRatio: number;
+  topWarmRatio: number;
+  bottomGreenRatio: number;
+  bottomBlueRatio: number;
+  centerWarmRatio: number;
+  skinToneRatio: number;
+  edgeDensity: number;
+  avgLuminance: number;
+  focalPoint: { x: number; y: number };
+}
+
+/**
+ * Samples a fast 24x24 spatial pixel grid to detect horizon/sky gradients,
+ * foliage/water coverage, architectural edge structure, and subject focal centroid.
+ */
+function sampleSpatialPixelProfile(
+  imageSource?: HTMLImageElement | HTMLCanvasElement
+): SpatialPixelProfile | null {
+  if (typeof document === 'undefined' || !imageSource) return null;
+  try {
+    const N = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = N;
+    canvas.height = N;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(imageSource, 0, 0, N, N);
+    const data = ctx.getImageData(0, 0, N, N).data;
+
+    let topBlue = 0;
+    let topWarm = 0;
+    let topTotal = 0;
+    let botGreen = 0;
+    let botBlue = 0;
+    let botTotal = 0;
+    let centerWarm = 0;
+    let centerTotal = 0;
+    let skinHits = 0;
+    let edgeAccum = 0;
+    let lumAccum = 0;
+    let weightSum = 0;
+    let weightedX = 0;
+    let weightedY = 0;
+
+    const lumAt = (px: number, py: number) => {
+      const idx = (py * N + px) * 4;
+      return 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+    };
+
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const idx = (y * N + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        lumAccum += lum;
+
+        const isBlue = b > r + 14 && b > 100;
+        const isWarm = r > b + 28 && r > 120;
+        const isGreen = g > r + 10 && g > b + 12 && g > 70;
+        const isSkin =
+          r > 95 &&
+          g > 40 &&
+          b > 20 &&
+          r > g &&
+          r > b &&
+          Math.abs(r - g) > 15 &&
+          r - b > 25 &&
+          y < N * 0.72;
+
+        if (isSkin) skinHits++;
+
+        if (y < N / 3) {
+          topTotal++;
+          if (isBlue) topBlue++;
+          if (isWarm) topWarm++;
+        } else if (y >= (N * 2) / 3) {
+          botTotal++;
+          if (isGreen) botGreen++;
+          if (isBlue) botBlue++;
+        }
+
+        if (x >= N * 0.25 && x <= N * 0.75 && y >= N * 0.25 && y <= N * 0.75) {
+          centerTotal++;
+          if (isWarm) centerWarm++;
+        }
+
+        let localEdge = 0;
+        if (x > 0 && y > 0) {
+          localEdge = Math.abs(lum - lumAt(x - 1, y)) + Math.abs(lum - lumAt(x, y - 1));
+          edgeAccum += localEdge;
+        }
+
+        const saliency = (isSkin ? 3.5 : 1.0) * (1 + localEdge / 40);
+        weightSum += saliency;
+        weightedX += saliency * ((x + 0.5) / N);
+        weightedY += saliency * ((y + 0.5) / N);
+      }
+    }
+
+    const total = N * N;
+    const fx = weightSum > 0 ? Math.max(0.2, Math.min(0.8, weightedX / weightSum)) : 0.5;
+    const fy = weightSum > 0 ? Math.max(0.18, Math.min(0.75, weightedY / weightSum)) : 0.5;
+
+    return {
+      topBlueRatio: topTotal > 0 ? topBlue / topTotal : 0,
+      topWarmRatio: topTotal > 0 ? topWarm / topTotal : 0,
+      bottomGreenRatio: botTotal > 0 ? botGreen / botTotal : 0,
+      bottomBlueRatio: botTotal > 0 ? botBlue / botTotal : 0,
+      centerWarmRatio: centerTotal > 0 ? centerWarm / centerTotal : 0,
+      skinToneRatio: skinHits / total,
+      edgeDensity: edgeAccum / total,
+      avgLuminance: lumAccum / total,
+      focalPoint: { x: Number(fx.toFixed(2)), y: Number(fy.toFixed(2)) },
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Performs local deterministic image analysis based on authentic pixel signals,
  * aspect ratio, color histograms, and camera EXIF.
@@ -143,13 +266,15 @@ export async function analyzeLocalImage(
     }
   }
 
-  // 2. Face detection
+  // 2. Face detection & fast spatial pixel zone vision analysis
   let faceResult: { detectedFacesCount: number; facePresence: boolean } | null = null;
+  let spatialProfile: SpatialPixelProfile | null = null;
   if (imageElement) {
     faceResult = await detectFacesInImage(imageElement);
+    spatialProfile = sampleSpatialPixelProfile(imageElement);
   }
 
-  // 3. Time of day heuristic from EXIF or color temperature
+  // 3. Time of day heuristic from EXIF, spatial sky tones, or color temperature
   let timeOfDay: LocalImageAnalysisOutput['timeOfDay'] = undefined;
   if (exifData?.dateTimeOriginal) {
     try {
@@ -166,19 +291,60 @@ export async function analyzeLocalImage(
     }
   }
 
-  if (!timeOfDay && warmCount >= 2) {
+  if (!timeOfDay && spatialProfile) {
+    if (spatialProfile.avgLuminance < 52) {
+      timeOfDay = spatialProfile.topBlueRatio > 0.25 ? 'blue-hour' : 'night';
+      observations.push('Low-key twilight/night luminance detected');
+    } else if (spatialProfile.topWarmRatio >= 0.35 || warmCount >= 2) {
+      timeOfDay = 'golden-hour';
+      observations.push('Warm golden-hour sky luminance detected');
+    } else if (spatialProfile.topBlueRatio >= 0.35 && spatialProfile.avgLuminance > 115) {
+      timeOfDay = 'midday-sun';
+      observations.push('Clear sunlit sky detected');
+    }
+  } else if (!timeOfDay && warmCount >= 2) {
     timeOfDay = 'golden-hour';
     observations.push('Warm golden color temperature detected');
   }
 
-  // 4. Inferred Category Heuristic
+  // 4. Inferred Category Heuristic (combining face detection + spatial pixel vision + color)
   let inferredCategory: SceneCategory = 'general-travel';
   let categoryConfidence = 0.6;
+  let inferredFacePresence = faceResult?.facePresence;
 
   if (faceResult && faceResult.facePresence) {
     inferredCategory = faceResult.detectedFacesCount > 2 ? 'group' : 'portrait';
-    categoryConfidence = 0.85;
-    observations.push(`Local FaceDetector identified ${faceResult.detectedFacesCount} face(s)`);
+    categoryConfidence = 0.88;
+    observations.push(`AI Vision identified ${faceResult.detectedFacesCount} human subject(s)`);
+  } else if (spatialProfile && spatialProfile.skinToneRatio >= 0.14 && ratio <= 1.65) {
+    inferredCategory = spatialProfile.skinToneRatio > 0.26 ? 'group' : 'portrait';
+    inferredFacePresence = true;
+    categoryConfidence = 0.78;
+    observations.push('Portrait subject framing detected with warm upper-frame focus');
+  } else if (
+    spatialProfile &&
+    (spatialProfile.bottomBlueRatio >= 0.24 || (spatialProfile.topBlueRatio >= 0.3 && blueCount >= 1)) &&
+    orientation !== 'portrait'
+  ) {
+    inferredCategory = 'coastal';
+    categoryConfidence = 0.82;
+    observations.push('Horizon & aquatic blue gradient detected (coastal vista)');
+  } else if (
+    spatialProfile &&
+    spatialProfile.bottomGreenRatio >= 0.28 &&
+    (spatialProfile.topBlueRatio >= 0.15 || orientation === 'landscape' || orientation === 'panoramic')
+  ) {
+    inferredCategory = orientation === 'portrait' ? 'nature-forest' : 'mountain';
+    categoryConfidence = 0.79;
+    observations.push('Natural foliage & skyline relief detected');
+  } else if (spatialProfile && spatialProfile.centerWarmRatio >= 0.38 && spatialProfile.edgeDensity < 42) {
+    inferredCategory = 'food-dining';
+    categoryConfidence = 0.74;
+    observations.push('Warm centered close-up table/detail composition');
+  } else if (spatialProfile && spatialProfile.edgeDensity >= 44) {
+    inferredCategory = spatialProfile.topWarmRatio > 0.15 ? 'cultural-landmark' : 'urban-architecture';
+    categoryConfidence = 0.76;
+    observations.push('Strong architectural lines and structural detail detected');
   } else if (orientation === 'portrait' && ratio < 0.8) {
     // Vertical composition
     if (greenCount >= 2) {
@@ -218,7 +384,8 @@ export async function analyzeLocalImage(
     categoryConfidence,
     timeOfDay,
     detectedFacesCount: faceResult?.detectedFacesCount,
-    facePresence: faceResult?.facePresence,
+    facePresence: inferredFacePresence,
+    focalPoint: spatialProfile?.focalPoint || (inferredFacePresence ? { x: 0.5, y: 0.34 } : { x: 0.5, y: 0.5 }),
     localObservations: observations,
   };
 }

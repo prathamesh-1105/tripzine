@@ -90,6 +90,11 @@ export function createEditorialPage(
 
     if (assignedPhoto) {
       slot.assignedPhotoId = assignedPhoto.id;
+      if (assignedPhoto.scene?.focalPoint) {
+        slot.focalPosition = assignedPhoto.scene.focalPoint;
+      } else if (assignedPhoto.scene?.facePresence || assignedPhoto.scene?.sceneType === 'portrait') {
+        slot.focalPosition = { x: 0.5, y: 0.34 };
+      }
       usedPhotoIds.add(assignedPhoto.id);
       pageAssignedPhotos.push(assignedPhoto);
 
@@ -162,16 +167,26 @@ export function generateAlbumLayout(
   photos: CuratedPhotoItem[],
   theme: DestinationTheme,
   formatSpec?: AlbumFormatSpecification,
-  options: AlbumLayoutGenerationOptions = {}
+  options: AlbumLayoutGenerationOptions & { lockedPhotoIds?: Set<string> } = {}
 ): PageSpread[] {
   const targetPageCount = options.targetPageCount || formatSpec?.minPages || 20;
   const destination = theme.destination || 'Voyage';
 
-  // 1. Prepare ranked, deduplicated photo candidates
-  const candidates = prepareRankedCandidates(photos);
-  const usedPhotoIds = new Set<string>();
+  // 1. Prepare ranked, deduplicated photo candidates & sort chronologically/by hero when editorial
+  const rawCandidates = prepareRankedCandidates(photos);
+  const candidates =
+    options.sequencingMode === 'chronological'
+      ? [...rawCandidates].sort((a, b) => {
+          const ta = new Date(a.photo.scene?.exifData?.dateTimeOriginal || a.photo.uploadedAt).getTime();
+          const tb = new Date(b.photo.scene?.exifData?.dateTimeOriginal || b.photo.uploadedAt).getTime();
+          return ta - tb;
+        })
+      : rawCandidates;
 
-  // 2. Plan sequence
+  const usedPhotoIds = new Set<string>(options.lockedPhotoIds ? Array.from(options.lockedPhotoIds) : []);
+  const remainingUnassigned = () => candidates.filter((c) => !usedPhotoIds.has(c.photo.id));
+
+  // 2. Plan initial spread rhythm
   const plans = planAlbumSequence({
     photoCount: candidates.length,
     targetPageCount,
@@ -180,6 +195,33 @@ export function generateAlbumLayout(
     sequencingMode: options.sequencingMode || 'chronological',
     includeChapterDividers: options.includeChapterDividers ?? true,
   });
+
+  // Helper to upgrade accent slots into die-cut subject stickers where fitting
+  const applyAccentSticker = (page: AlbumPage) => {
+    if (page.slots.length >= 3 && (page.layoutType === 'feature-plus-two' || page.layoutType === 'scrapbook-composition')) {
+      const lastSlot = page.slots[page.slots.length - 1];
+      const photo = lastSlot?.assignedPhotoId
+        ? candidates.find((c) => c.photo.id === lastSlot.assignedPhotoId)?.photo
+        : undefined;
+      const st = photo?.scene?.sceneType;
+      if (
+        lastSlot &&
+        photo &&
+        (st === 'portrait' || st === 'food-dining' || st === 'macro-detail' || st === 'urban-architecture' || photo.scene?.facePresence)
+      ) {
+        lastSlot.slotStyle = 'sticker-cutout';
+        lastSlot.rotationDeg = -2.5;
+      }
+    }
+  };
+
+  // Maintain compact active pool for O(N) layout performance even with 10,000 photos
+  let activePool = candidates;
+  const prunePoolIfLarge = () => {
+    if (activePool.length > 250) {
+      activePool = activePool.filter((c) => !usedPhotoIds.has(c.photo.id));
+    }
+  };
 
   // 3. Assemble spreads, upgrading qualifying wide landscape hero spreads into
   //    continuous 2-page panoramic spreads when enough photos are available.
@@ -195,11 +237,11 @@ export function generateAlbumLayout(
       candidates.length >= 4 &&
       !plan.isOpeningSpread &&
       !plan.isEndingSpread &&
-      panoramicSpreadsCreated < 2 &&
+      panoramicSpreadsCreated < Math.max(2, Math.floor(candidates.length / 25)) &&
       plan.spreadIndex % 2 === 1;
 
     const wideHeroCandidate = canPlacePanoramicDouble
-      ? candidates.find(
+      ? activePool.find(
           (c) =>
             !usedPhotoIds.has(c.photo.id) &&
             c.aspectRatio >= 1.35 &&
@@ -228,7 +270,7 @@ export function generateAlbumLayout(
             targetAspectRatio: 'landscape',
             assignedPhotoId: wideHeroCandidate.photo.id,
             fitMode: 'cover',
-            focalPosition: { x: 0.5, y: 0.5 },
+            focalPosition: wideHeroCandidate.photo.scene?.focalPoint || { x: 0.5, y: 0.5 },
             rotationDeg: 0,
             borderRadius: '0px',
             borderWidthPx: 0,
@@ -248,17 +290,18 @@ export function generateAlbumLayout(
         isCoverSpread: false,
         isPanoramicDoubleSpread: true,
       });
+      prunePoolIfLarge();
       continue;
     }
 
-    const totalPlannedPages = plans.length * 2;
+    const totalPlannedPages = Math.max(plans.length * 2, Math.ceil(candidates.length * 0.7));
     const leftPage = createEditorialPage(
       pageNumLeft,
       true,
       plan.leftLayout,
       destination,
       theme,
-      candidates,
+      activePool,
       usedPhotoIds,
       totalPlannedPages
     );
@@ -269,28 +312,11 @@ export function generateAlbumLayout(
       plan.rightLayout,
       destination,
       theme,
-      candidates,
+      activePool,
       usedPhotoIds,
       totalPlannedPages
     );
 
-    // Creatively convert 1 accent slot on multi-photo pages into a subject sticker cutout
-    // when the assigned photo is a portrait, food, or detail shot
-    const applyAccentSticker = (page: AlbumPage) => {
-      if (page.slots.length >= 3 && page.layoutType === 'feature-plus-two') {
-        const lastSlot = page.slots[page.slots.length - 1];
-        const photo = candidates.find((c) => c.photo.id === lastSlot?.assignedPhotoId)?.photo;
-        const st = photo?.scene?.sceneType;
-        if (
-          lastSlot &&
-          photo &&
-          (st === 'portrait' || st === 'food-dining' || st === 'macro-detail' || st === 'urban-architecture')
-        ) {
-          lastSlot.slotStyle = 'sticker-cutout';
-          lastSlot.rotationDeg = -2.5;
-        }
-      }
-    };
     applyAccentSticker(leftPage);
     applyAccentSticker(rightPage);
 
@@ -301,9 +327,171 @@ export function generateAlbumLayout(
       themeContextId: theme.id,
       isCoverSpread: plan.isOpeningSpread,
     });
+    prunePoolIfLarge();
+  }
+
+  // 4. GUARANTEE 100% COVERAGE OF ALL UNIQUE INCLUDED PHOTOS (unless strictPageCount is set):
+  //    Automatically compose continuation multi-photo spreads until zero unique photos remain unplaced.
+  if (!options.strictPageCount) {
+    const continuationPairs: Array<[SpreadLayoutType, SpreadLayoutType]> = [
+      ['feature-plus-two', 'photo-mosaic'],
+      ['scrapbook-composition', 'horizon-triptych'],
+      ['photo-mosaic', 'feature-plus-two'],
+      ['asymmetric-diptych', 'scrapbook-composition'],
+    ];
+
+    let extraIdx = 0;
+    while (usedPhotoIds.size < candidates.length) {
+      const beforeCount = usedPhotoIds.size;
+      const spreadIdx = spreads.length;
+      const pageNumLeft = spreadIdx * 2 + 1;
+      const pageNumRight = spreadIdx * 2 + 2;
+      const remaining = remainingUnassigned();
+      if (remaining.length === 0) break;
+
+      const estimatedTotalPages = Math.max(spreads.length * 2 + 2, Math.ceil(candidates.length * 0.65));
+
+      // Occasionally insert a panoramic double spread when plenty of photos remain and a crisp wide shot waits
+      const wideHero =
+        remaining.length >= 6 && extraIdx % 5 === 2
+          ? remaining.find((c) => c.aspectRatio >= 1.4 && c.heroScore >= 72)
+          : undefined;
+
+      if (wideHero) {
+        usedPhotoIds.add(wideHero.photo.id);
+        const makeHalfPage = (pageNum: number, isLeft: boolean, half: 'left' | 'right'): AlbumPage => ({
+          pageNumber: pageNum,
+          isLeftSpread: isLeft,
+          layoutType: 'hero-full-bleed',
+          folioText: `FOLIO ${String(pageNum).padStart(2, '0')} — ${destination.toUpperCase()}`,
+          safeMargins: calculateSafeMargins(theme, isLeft),
+          bleedMarginPercent: 1.5,
+          slots: [
+            {
+              slotId: `p${pageNum}-s1-panoramic-${half}`,
+              xPercent: 0,
+              yPercent: 0,
+              widthPercent: 100,
+              heightPercent: 100,
+              targetAspectRatio: 'landscape',
+              assignedPhotoId: wideHero.photo.id,
+              fitMode: 'cover',
+              focalPosition: wideHero.photo.scene?.focalPoint || { x: 0.5, y: 0.5 },
+              rotationDeg: 0,
+              borderRadius: '0px',
+              borderWidthPx: 0,
+              zIndex: 1,
+              slotStyle: 'clean',
+              panoramicHalf: half,
+              captionPlacement: 'none',
+            },
+          ],
+        });
+
+        spreads.push({
+          spreadIndex: spreadIdx,
+          leftPage: makeHalfPage(pageNumLeft, true, 'left'),
+          rightPage: makeHalfPage(pageNumRight, false, 'right'),
+          themeContextId: theme.id,
+          isCoverSpread: false,
+          isPanoramicDoubleSpread: true,
+        });
+        extraIdx++;
+        prunePoolIfLarge();
+        continue;
+      }
+
+      // Pick appropriate layouts based on remaining photo count so we don't leave mostly empty final spreads
+      let [leftLayout, rightLayout] = continuationPairs[extraIdx % continuationPairs.length];
+      if (remaining.length === 1) {
+        leftLayout = 'hero-full-bleed';
+        rightLayout = 'minimal-single-image';
+      } else if (remaining.length === 2) {
+        leftLayout = 'hero-full-bleed';
+        rightLayout = 'panoramic-hero';
+      } else if (remaining.length === 3) {
+        leftLayout = 'asymmetric-diptych';
+        rightLayout = 'panoramic-hero';
+      } else if (remaining.length >= 24 && options.density === 'dense') {
+        leftLayout = 'contact-sheet';
+        rightLayout = 'photo-mosaic';
+      }
+
+      const leftPage = createEditorialPage(
+        pageNumLeft,
+        true,
+        leftLayout,
+        destination,
+        theme,
+        activePool,
+        usedPhotoIds,
+        estimatedTotalPages
+      );
+      const rightPage = createEditorialPage(
+        pageNumRight,
+        false,
+        rightLayout,
+        destination,
+        theme,
+        activePool,
+        usedPhotoIds,
+        estimatedTotalPages
+      );
+
+      applyAccentSticker(leftPage);
+      applyAccentSticker(rightPage);
+
+      spreads.push({
+        spreadIndex: spreadIdx,
+        leftPage,
+        rightPage,
+        themeContextId: theme.id,
+        isCoverSpread: false,
+      });
+
+      extraIdx++;
+      prunePoolIfLarge();
+      if (usedPhotoIds.size === beforeCount) break; // Defensive termination guard
+    }
   }
 
   return spreads;
+}
+
+/**
+ * Computes exact placement coverage across all eligible (non-duplicate, included) album photos.
+ */
+export function getPhotoPlacementCoverage(
+  photos: CuratedPhotoItem[],
+  spreads: PageSpread[]
+): {
+  totalUniqueEligible: number;
+  placedCount: number;
+  unplacedPhotoIds: string[];
+  duplicatesExcludedCount: number;
+} {
+  const candidates = prepareRankedCandidates(photos);
+  const placedSet = new Set<string>();
+
+  for (const s of spreads) {
+    for (const sl of s.leftPage?.slots || []) {
+      if (sl.assignedPhotoId) placedSet.add(sl.assignedPhotoId);
+    }
+    for (const sl of s.rightPage?.slots || []) {
+      if (sl.assignedPhotoId) placedSet.add(sl.assignedPhotoId);
+    }
+  }
+
+  const unplacedPhotoIds = candidates
+    .filter((c) => !placedSet.has(c.photo.id))
+    .map((c) => c.photo.id);
+
+  return {
+    totalUniqueEligible: candidates.length,
+    placedCount: candidates.length - unplacedPhotoIds.length,
+    unplacedPhotoIds,
+    duplicatesExcludedCount: Math.max(0, photos.length - candidates.length),
+  };
 }
 
 /**

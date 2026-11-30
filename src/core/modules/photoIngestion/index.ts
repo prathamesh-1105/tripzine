@@ -7,6 +7,7 @@ import { STANDARD_ALBUM_FORMATS } from '../printExportEngine';
 import { extractDominantColorsFromImageElement, ExtractedPhotoPalette } from '../photoColorAnalysis';
 import { resolveDestinationTheme } from '../destinationThemeEngine';
 import { generateAlbumLayout, selectBestCoverPhoto } from '../collageLayoutEngine';
+import { executeSafeRegeneration } from '../studioEditor/safeRegeneration';
 import { analyzeLocalImage, photoUnderstandingCache } from '../photoUnderstanding';
 import {
   generatePhotoRecommendation,
@@ -38,11 +39,17 @@ export interface IngestionResult {
   similarPhotosCount: number;
 }
 
+export const MAX_ALBUM_PHOTOS = 10000;
+export const MAX_UPLOAD_BATCH_FILES = 10000;
+
 const SUPPORTED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/png',
   'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/avif',
 ]);
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB per file
@@ -83,12 +90,12 @@ export function validateImageFile(file: File): FileValidationError | null {
     };
   }
 
-  if (!SUPPORTED_MIME_TYPES.has(mime) && !name.match(/\.(jpe?g|png|webp)$/i)) {
+  if (!SUPPORTED_MIME_TYPES.has(mime) && !name.match(/\.(jpe?g|png|webp|gif|bmp|avif)$/i)) {
     return {
       fileName: file.name,
       fileSizeBytes: file.size,
       reason: 'unsupported-format',
-      message: `Unsupported format (${file.type || 'unknown'}). Supported formats are JPEG, PNG, and WebP.`,
+      message: `Unsupported format (${file.type || 'unknown'}). Supported formats are JPEG, PNG, WebP, GIF, BMP, and AVIF.`,
     };
   }
 
@@ -237,6 +244,7 @@ async function processSinglePhoto(
       timeOfDay: localAnalysis.timeOfDay,
       detectedFacesCount: localAnalysis.detectedFacesCount,
       facePresence: localAnalysis.facePresence,
+      focalPoint: localAnalysis.focalPoint,
       localAnalysisFlags: localAnalysis.localObservations,
     },
     blobStoredLocally: true,
@@ -269,8 +277,20 @@ export async function ingestPhotosIntoAlbum(
   const errors: FileValidationError[] = [];
   const validFiles: File[] = [];
 
-  // Phase 1: Validate input files
-  for (const file of files) {
+  // Phase 1: Validate input files (supports up to 10,000 photos per album/batch)
+  const remainingCapacity = Math.max(0, MAX_ALBUM_PHOTOS - project.photos.length);
+  const cappedBatch = files.slice(0, Math.min(MAX_UPLOAD_BATCH_FILES, remainingCapacity));
+
+  if (files.length > cappedBatch.length) {
+    errors.push({
+      fileName: `${files.length - cappedBatch.length} file(s) skipped`,
+      fileSizeBytes: 0,
+      reason: 'file-too-large',
+      message: `Album limit is ${MAX_ALBUM_PHOTOS.toLocaleString()} photos. Only the first ${cappedBatch.length.toLocaleString()} files were processed.`,
+    });
+  }
+
+  for (const file of cappedBatch) {
     const error = validateImageFile(file);
     if (error) {
       errors.push(error);
@@ -285,9 +305,10 @@ export async function ingestPhotosIntoAlbum(
 
   const total = validFiles.length;
   let completed = 0;
+  let lastProgressAt = 0;
   const newlyIngested: CuratedPhotoItem[] = [];
 
-  // Phase 2: Process valid files in chunks of bounded concurrency
+  // Phase 2: Process valid files in chunks of bounded concurrency with event-loop yields
   for (let i = 0; i < validFiles.length; i += concurrency) {
     if (abortSignal?.aborted) {
       break;
@@ -297,13 +318,17 @@ export async function ingestPhotosIntoAlbum(
     const chunkPromises = chunk.map(async (file) => {
       if (abortSignal?.aborted) return null;
 
-      onProgress?.({
-        current: completed + 1,
-        total,
-        currentFileName: file.name,
-        stage: 'analyzing',
-        percent: Math.round(((completed + 1) / total) * 90),
-      });
+      const now = Date.now();
+      if (now - lastProgressAt >= 80 || completed === 0 || completed + 1 >= total) {
+        lastProgressAt = now;
+        onProgress?.({
+          current: Math.min(total, completed + 1),
+          total,
+          currentFileName: file.name,
+          stage: 'analyzing',
+          percent: total > 0 ? Math.round(((completed + 1) / total) * 90) : 90,
+        });
+      }
 
       try {
         const item = await processSinglePhoto(file, project.id, targetPrintW, targetPrintH);
@@ -324,6 +349,11 @@ export async function ingestPhotosIntoAlbum(
     const results = await Promise.all(chunkPromises);
     for (const res of results) {
       if (res) newlyIngested.push(res);
+    }
+
+    // Yield periodically to keep browser responsive during massive multi-hundred/thousand uploads
+    if ((i / concurrency) % 4 === 3) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
@@ -399,20 +429,39 @@ export async function ingestPhotosIntoAlbum(
     );
   }
 
-  // If the album had unassigned or empty spreads, populate them using the newly ingested photos
-  const hasAssignedPhotos = project.spreads?.some((s) =>
-    s.leftPage.slots.some((slot) => slot.assignedPhotoId) ||
-    s.rightPage.slots.some((slot) => slot.assignedPhotoId)
+  // Update Studio spreads whenever new photos arrive so EVERY unique non-duplicate photo is placed
+  const hasCustomizedPages = (project.spreads || []).some(
+    (s) => s.leftPage?.userCustomized || s.rightPage?.userCustomized
   );
 
   let updatedSpreads = project.spreads;
-  if (!hasAssignedPhotos && updatedPhotosWithGroups.length > 0) {
-    updatedSpreads = generateAlbumLayout(
-      updatedPhotosWithGroups,
-      updatedTheme,
-      formatSpec,
-      { targetPageCount: project.targetPageCount }
-    );
+  if (newlyIngested.length > 0 && updatedPhotosWithGroups.length > 0) {
+    if (hasCustomizedPages) {
+      updatedSpreads = executeSafeRegeneration(
+        project.spreads || [],
+        updatedPhotosWithGroups,
+        updatedTheme,
+        {
+          preserveUserCustomizedPages: true,
+          formatId: project.formatId,
+          density: 'balanced',
+          sequencingMode: 'editorial-rhythm',
+          includeChapterDividers: false,
+        }
+      ).updatedSpreads;
+    } else {
+      updatedSpreads = generateAlbumLayout(
+        updatedPhotosWithGroups,
+        updatedTheme,
+        formatSpec,
+        {
+          targetPageCount: project.targetPageCount || formatSpec.minPages || 20,
+          density: 'balanced',
+          sequencingMode: 'editorial-rhythm',
+          includeChapterDividers: false,
+        }
+      );
+    }
   }
 
   // AI auto-selects the strongest cover photo if the user did not manually pick one

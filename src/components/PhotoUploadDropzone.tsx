@@ -1,9 +1,24 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { UploadCloud, AlertCircle, X, CheckCircle2, ShieldCheck, FileCheck } from 'lucide-react';
+import {
+  UploadCloud,
+  AlertCircle,
+  X,
+  CheckCircle2,
+  ShieldCheck,
+  FileCheck,
+  FolderOpen,
+  Images,
+  Layers,
+} from 'lucide-react';
 import { AlbumProject } from '@/core/types';
-import { ingestPhotosIntoAlbum, FileValidationError, IngestionProgress } from '@/core/modules/photoIngestion';
+import {
+  ingestPhotosIntoAlbum,
+  FileValidationError,
+  IngestionProgress,
+  MAX_ALBUM_PHOTOS,
+} from '@/core/modules/photoIngestion';
 import { saveProject } from '@/core/storage/projectStore';
 
 interface PhotoUploadDropzoneProps {
@@ -17,12 +32,26 @@ export function PhotoUploadDropzone({ project, onPhotosIngested }: PhotoUploadDr
   const [progress, setProgress] = useState<IngestionProgress | null>(null);
   const [errors, setErrors] = useState<FileValidationError[]>([]);
   const [summaryMessage, setSummaryMessage] = useState<string | null>(null);
+  const [queueMode, setQueueMode] = useState(false);
+  const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList);
+  const handleFiles = async (fileList: FileList | File[], forceUploadNow: boolean = false) => {
+    const incoming = Array.from(fileList).filter((f) =>
+      f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name)
+    );
+    const files = incoming.length > 0 ? incoming : Array.from(fileList);
     if (files.length === 0) return;
+
+    // On devices/WebViews that force single-file picking, Queue Mode lets the user stage picks quickly
+    if (queueMode && !forceUploadNow) {
+      setQueuedFiles((prev) => [...prev, ...files].slice(0, MAX_ALBUM_PHOTOS));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (folderInputRef.current) folderInputRef.current.value = '';
+      return;
+    }
 
     setIsProcessing(true);
     setErrors([]);
@@ -33,7 +62,7 @@ export function PhotoUploadDropzone({ project, onPhotosIngested }: PhotoUploadDr
 
     try {
       const result = await ingestPhotosIntoAlbum(files, project, {
-        concurrency: 6,
+        concurrency: 8,
         abortSignal: controller.signal,
         onProgress: (p) => setProgress(p),
       });
@@ -49,14 +78,17 @@ export function PhotoUploadDropzone({ project, onPhotosIngested }: PhotoUploadDr
       const dupCount = result.exactDuplicatesCount;
       const similarCount = result.likelyVisualDuplicatesCount + result.similarPhotosCount;
 
-      let msg = `Successfully ingested ${addedCount} photograph${addedCount === 1 ? '' : 's'}.`;
+      let msg = `Successfully added ${addedCount} photograph${addedCount === 1 ? '' : 's'} & placed all unique shots in Studio.`;
       if (dupCount > 0) {
-        msg += ` ${dupCount} exact duplicate${dupCount === 1 ? '' : 's'} flagged.`;
+        msg += ` ${dupCount} exact duplicate${dupCount === 1 ? '' : 's'} skipped.`;
       }
       if (similarCount > 0) {
-        msg += ` ${similarCount} visual duplicate candidate${similarCount === 1 ? '' : 's'} grouped for review.`;
+        msg += ` ${similarCount} similar burst photo${similarCount === 1 ? '' : 's'} grouped for review.`;
       }
       setSummaryMessage(msg);
+      if (forceUploadNow) {
+        setQueuedFiles([]);
+      }
     } catch (err: unknown) {
       console.error('Batch upload error:', err);
     } finally {
@@ -66,6 +98,16 @@ export function PhotoUploadDropzone({ project, onPhotosIngested }: PhotoUploadDr
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+      if (folderInputRef.current) {
+        folderInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
+      e.preventDefault();
+      handleFiles(e.clipboardData.files);
     }
   };
 
@@ -101,51 +143,124 @@ export function PhotoUploadDropzone({ project, onPhotosIngested }: PhotoUploadDr
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
-        className={`relative border-2 border-dashed rounded-sm p-8 text-center transition-all ${
+        onPaste={handlePaste}
+        tabIndex={0}
+        className={`relative border-2 border-dashed rounded-sm p-7 text-center transition-all focus:outline-hidden focus:border-[#191816] ${
           isDragging
             ? 'border-[#8F4832] bg-[#F7F2EC] scale-[1.005]'
             : 'border-[#D5CCC0] bg-[#FFFFFF] hover:border-[#191816]'
         }`}
       >
+        {/* Broad image/* accept triggers native multi-select photo gallery on Android/iOS/desktop */}
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,.heic,.heif"
+          accept="image/*"
           onChange={(e) => e.target.files && handleFiles(e.target.files)}
           className="hidden"
           id="photo-batch-input"
           disabled={isProcessing}
         />
 
-        <div className="max-w-md mx-auto space-y-3">
+        {/* Folder selection input for fast bulk import of hundreds or thousands of photos */}
+        <input
+          ref={folderInputRef}
+          type="file"
+          multiple
+          accept="image/*"
+          {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+          className="hidden"
+          id="photo-folder-input"
+          disabled={isProcessing}
+        />
+
+        <div className="max-w-xl mx-auto space-y-3">
           <div className="w-12 h-12 rounded-full bg-[#F4EFEA] text-[#8F4832] flex items-center justify-center mx-auto transition-transform group-hover:scale-105">
             <UploadCloud className="w-6 h-6 stroke-[1.5]" />
           </div>
 
           <div>
             <h4 className="font-editorial-serif text-xl font-semibold text-[#191816]">
-              Add Real Photographs to This Monograph
+              Add Photographs to This Monograph
             </h4>
             <p className="text-xs text-[#5C564E] mt-1 leading-relaxed">
-              Drag & drop photos here, or select files from your computer or camera card.
+              Multi-select from your gallery, pick an entire trip folder, drag &amp; drop, or paste photos. All unique shots are placed automatically in Studio.
             </p>
           </div>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
             <label
               htmlFor="photo-batch-input"
-              className={`cursor-pointer inline-flex items-center gap-2 px-6 py-2.5 rounded-sm bg-[#191816] text-[#FBF9F5] text-xs font-semibold tracking-wider uppercase hover:bg-[#8F4832] transition-colors shadow-xs ${
+              className={`cursor-pointer inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#191816] text-[#FBF9F5] text-xs font-semibold tracking-wider uppercase hover:bg-[#8F4832] transition-colors shadow-xs ${
                 isProcessing ? 'opacity-50 pointer-events-none' : ''
               }`}
             >
-              <span>Select Photographs</span>
+              <Images className="w-3.5 h-3.5" />
+              <span>Select Multiple Photos</span>
             </label>
+
+            <label
+              htmlFor="photo-folder-input"
+              className={`cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-sm bg-[#FAF8F5] border border-[#D5CCC0] text-[#191816] text-xs font-semibold tracking-wider uppercase hover:border-[#191816] transition-colors ${
+                isProcessing ? 'opacity-50 pointer-events-none' : ''
+              }`}
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[#8F4832]" />
+              <span>Select Folder</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setQueueMode((v) => !v)}
+              disabled={isProcessing}
+              className={`cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-sm border text-xs font-semibold transition-colors ${
+                queueMode
+                  ? 'bg-[#8F4832] border-[#8F4832] text-[#FBF9F5]'
+                  : 'bg-[#FFFFFF] border-[#D5CCC0] text-[#5C564E] hover:border-[#191816]'
+              }`}
+              title="Enable if your device only lets you tap one image at a time: stage multiple picks then process together"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{queueMode ? 'Multi-Pick Queue: ON' : 'Multi-Pick Queue'}</span>
+            </button>
           </div>
 
-          <div className="pt-3 border-t border-[#E8E2D5] flex items-center justify-center gap-4 text-[11px] text-[#736B63]">
+          {/* Staged Multi-Pick Queue Bar */}
+          {(queueMode || queuedFiles.length > 0) && (
+            <div className="bg-[#FAF8F5] border border-[#E5DDD0] rounded-sm p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[#5C564E]">
+                {queuedFiles.length === 0
+                  ? 'Queue Mode active: tap photos one by one or batches to collect them here.'
+                  : `${queuedFiles.length} photograph${queuedFiles.length === 1 ? '' : 's'} queued for batch import.`}
+              </span>
+              {queuedFiles.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleFiles(queuedFiles, true)}
+                    disabled={isProcessing}
+                    className="cursor-pointer px-3 py-1.5 rounded-xs bg-[#2E4C38] text-[#FBF9F5] font-semibold uppercase tracking-wider text-[11px] hover:bg-[#233C2C]"
+                  >
+                    Upload All ({queuedFiles.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQueuedFiles([])}
+                    disabled={isProcessing}
+                    className="cursor-pointer text-[11px] text-[#8F4832] hover:underline"
+                  >
+                    Clear Queue
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="pt-3 border-t border-[#E8E2D5] flex flex-wrap items-center justify-center gap-3 text-[11px] text-[#736B63]">
             <span className="flex items-center gap-1">
-              <FileCheck className="w-3.5 h-3.5 text-[#2E4C38]" /> JPEG, PNG, WebP up to 50MB
+              <FileCheck className="w-3.5 h-3.5 text-[#2E4C38]" /> Up to {MAX_ALBUM_PHOTOS.toLocaleString()} photos • JPEG, PNG, WebP, AVIF
             </span>
             <span>•</span>
             <span className="flex items-center gap-1">

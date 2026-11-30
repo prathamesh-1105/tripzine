@@ -52,24 +52,32 @@ export function executeSafeRegeneration(
 } {
   const preserveCustomized = options.preserveUserCustomizedPages ?? true;
 
-  // If preserving customized pages, map them by page number
+  // If preserving customized pages, map them by page number and lock their placed photo IDs
   const customizedPagesMap = new Map<number, PageSpread['leftPage']>();
+  const lockedPhotoIds = new Set<string>();
   if (preserveCustomized) {
     for (const spread of currentSpreads) {
       if (spread.leftPage.userCustomized) {
         customizedPagesMap.set(spread.leftPage.pageNumber, spread.leftPage);
+        for (const s of spread.leftPage.slots) {
+          if (s.assignedPhotoId) lockedPhotoIds.add(s.assignedPhotoId);
+        }
       }
       if (spread.rightPage.userCustomized) {
         customizedPagesMap.set(spread.rightPage.pageNumber, spread.rightPage);
+        for (const s of spread.rightPage.slots) {
+          if (s.assignedPhotoId) lockedPhotoIds.add(s.assignedPhotoId);
+        }
       }
     }
   }
 
-  // Generate new spreads from layout engine
-  const targetPageCount = options.targetPageCount || currentSpreads.length * 2;
+  // Generate new spreads from layout engine (automatically expanding to cover ALL unique photos)
+  const targetPageCount = options.targetPageCount || Math.max(currentSpreads.length * 2, 20);
   const freshlyGenerated = generateAlbumLayout(photos, theme, undefined, {
     ...options,
     targetPageCount,
+    lockedPhotoIds,
   });
 
   if (!preserveCustomized || customizedPagesMap.size === 0) {

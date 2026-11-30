@@ -94,6 +94,7 @@ export interface SceneUnderstanding {
   detectedObjects?: string[];
   detectedFacesCount?: number;
   facePresence?: boolean;
+  focalPoint?: { x: number; y: number }; // AI-detected subject centroid (0..1)
   localAnalysisFlags?: string[];
   landmarkSuggestion?: {
     name: string;

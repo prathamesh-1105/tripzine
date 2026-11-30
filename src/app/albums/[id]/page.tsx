@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense, useMemo } from 'react';
+import React, { useState, Suspense, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -25,7 +25,10 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { AlbumProject, CuratedPhotoItem, TravelMood, PageSpread, EditorialPhotoRole, AlbumFormatId } from '@/core/types';
-import { getProject, saveProject } from '@/core/storage/projectStore';
+import { getProject, saveProject, loadProjectFromIndexedDb } from '@/core/storage/projectStore';
+import { getOrCreatePhotoObjectUrl } from '@/core/storage/photoBlobStore';
+import { generateAlbumLayout } from '@/core/modules/collageLayoutEngine';
+import { executeSafeRegeneration } from '@/core/modules/studioEditor/safeRegeneration';
 import {
   getCurationSummary,
   assignEditorialRole,
@@ -97,6 +100,8 @@ function AlbumWorkspaceContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('upload-order');
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(new Set());
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [visiblePhotoLimit, setVisiblePhotoLimit] = useState(60);
 
   // Modal states
   const [inspectingPhoto, setInspectingPhoto] = useState<CuratedPhotoItem | null>(null);
@@ -112,6 +117,45 @@ function AlbumWorkspaceContent() {
     [mounted, albumId]
   );
   const project = projectOverride ?? storedProject;
+
+  // Hydrate full project payload from IndexedDB for massive (100–10,000 photo) albums + refresh blob URLs
+  useEffect(() => {
+    if (!mounted || !albumId) return;
+    let cancelled = false;
+    (async () => {
+      const idbProj = await loadProjectFromIndexedDb(albumId);
+      if (cancelled) return;
+      const baseProj = idbProj && (!storedProject || idbProj.photos.length >= storedProject.photos.length)
+        ? idbProj
+        : storedProject;
+      if (!baseProj) return;
+      if (idbProj && (!storedProject || idbProj.photos.length > storedProject.photos.length)) {
+        setProjectOverride(idbProj);
+      }
+      // Refresh local blob preview URLs cleanly if stored locally
+      const needsHydrate = baseProj.photos.some((p) => p.blobStoredLocally && p.previewUrl?.startsWith('blob:'));
+      if (needsHydrate) {
+        let changed = false;
+        const hydratedPhotos = await Promise.all(
+          baseProj.photos.map(async (p) => {
+            if (!p.blobStoredLocally) return p;
+            const freshUrl = await getOrCreatePhotoObjectUrl(p.id, true);
+            if (freshUrl && freshUrl !== p.previewUrl) {
+              changed = true;
+              return { ...p, previewUrl: freshUrl };
+            }
+            return p;
+          })
+        );
+        if (!cancelled && changed) {
+          setProjectOverride({ ...baseProj, photos: hydratedPhotos });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, albumId, storedProject]);
 
   // Single-pass photo statistics and category counts
   const photoStats = useMemo(() => {
@@ -303,11 +347,31 @@ function AlbumWorkspaceContent() {
     detailsCount,
   } = photoStats;
 
+  const syncSpreadsWithCuratedPhotos = (updatedPhotos: CuratedPhotoItem[], baseProj: AlbumProject): PageSpread[] => {
+    const hasCustom = (baseProj.spreads || []).some((s) => s.leftPage?.userCustomized || s.rightPage?.userCustomized);
+    if (hasCustom) {
+      return executeSafeRegeneration(baseProj.spreads || [], updatedPhotos, baseProj.theme, {
+        preserveUserCustomizedPages: true,
+        formatId: baseProj.formatId,
+        density: 'balanced',
+        sequencingMode: 'editorial-rhythm',
+        includeChapterDividers: false,
+      }).updatedSpreads;
+    }
+    return generateAlbumLayout(updatedPhotos, baseProj.theme, formatSpec || undefined, {
+      targetPageCount: baseProj.targetPageCount || 20,
+      density: 'balanced',
+      sequencingMode: 'editorial-rhythm',
+      includeChapterDividers: false,
+    });
+  };
+
   const handleToggleRestorePhoto = (photo: CuratedPhotoItem) => {
     const isCurrentlyIncluded = photo.curationDecision.status === 'included';
     const updatedPhoto = togglePhotoInclusion(photo, !isCurrentlyIncluded);
     const updatedPhotos = project.photos.map((p) => (p.id === photo.id ? updatedPhoto : p));
-    const updatedProject = { ...project, photos: updatedPhotos };
+    const updatedSpreads = syncSpreadsWithCuratedPhotos(updatedPhotos, project);
+    const updatedProject = { ...project, photos: updatedPhotos, spreads: updatedSpreads };
     setProjectOverride(updatedProject);
     saveProject(updatedProject);
     if (inspectingPhoto?.id === photo.id) {
@@ -321,7 +385,8 @@ function AlbumWorkspaceContent() {
       representativePhotoId,
       clusterId
     );
-    const updatedProject = { ...project, photos: updatedPhotos };
+    const updatedSpreads = syncSpreadsWithCuratedPhotos(updatedPhotos, project);
+    const updatedProject = { ...project, photos: updatedPhotos, spreads: updatedSpreads };
     setProjectOverride(updatedProject);
     saveProject(updatedProject);
   };
@@ -333,20 +398,25 @@ function AlbumWorkspaceContent() {
       selectedPhotoIds.has(photo.id) ? togglePhotoInclusion(photo, status === 'included') : photo
     );
 
-    const updatedProject = { ...project, photos: updatedPhotos };
+    const updatedSpreads = syncSpreadsWithCuratedPhotos(updatedPhotos, project);
+    const updatedProject = { ...project, photos: updatedPhotos, spreads: updatedSpreads };
     setProjectOverride(updatedProject);
     saveProject(updatedProject);
     setSelectedPhotoIds(new Set());
   };
 
-  const handleToggleSelectPhoto = (photoId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggleSelectPhoto = (photoId: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     setSelectedPhotoIds((prev) => {
       const next = new Set(prev);
       if (next.has(photoId)) next.delete(photoId);
       else next.add(photoId);
       return next;
     });
+  };
+
+  const handleSelectAllFiltered = () => {
+    setSelectedPhotoIds(new Set(filteredPhotos.map((p) => p.id)));
   };
 
   const handleAssignRole = (photo: CuratedPhotoItem, role: EditorialPhotoRole) => {
@@ -674,7 +744,30 @@ function AlbumWorkspaceContent() {
                     />
                   </div>
 
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                  <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setMultiSelectMode((v) => !v)}
+                      className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border text-xs font-semibold transition-colors ${
+                        multiSelectMode
+                          ? 'bg-[#191816] border-[#191816] text-[#FBF9F5]'
+                          : 'bg-[#FAF8F5] border-[#D5CCC0] text-[#5C564E] hover:text-[#191816]'
+                      }`}
+                    >
+                      <CheckSquare className="w-3.5 h-3.5" />
+                      <span>{multiSelectMode ? 'Multi-Select ON' : 'Multi-Select'}</span>
+                    </button>
+
+                    {(multiSelectMode || selectedPhotoIds.size > 0) && filteredPhotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleSelectAllFiltered}
+                        className="cursor-pointer px-2.5 py-1.5 rounded-sm bg-[#F4EFEA] border border-[#E5DDD0] text-xs font-semibold text-[#191816] hover:bg-[#EAE0D5]"
+                      >
+                        Select All ({filteredPhotos.length})
+                      </button>
+                    )}
+
                     <div className="flex items-center gap-1.5 text-xs text-[#5C564E]">
                       <ArrowUpDown className="w-3.5 h-3.5 text-[#8F877E]" />
                       <select
@@ -728,8 +821,9 @@ function AlbumWorkspaceContent() {
                   </p>
                 </div>
               ) : (
+                <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                  {filteredPhotos.map((photo) => {
+                  {filteredPhotos.slice(0, visiblePhotoLimit).map((photo) => {
                     const isSoftExcluded = photo.curationDecision.status === 'soft-excluded';
                     const isSelected = selectedPhotoIds.has(photo.id);
                     const classification = photo.curationDecision.classification || 'unique';
@@ -763,7 +857,11 @@ function AlbumWorkspaceContent() {
                       >
                         <div>
                           <div
-                            onClick={() => setInspectingPhoto(photo)}
+                            onClick={() =>
+                              multiSelectMode
+                                ? handleToggleSelectPhoto(photo.id)
+                                : setInspectingPhoto(photo)
+                            }
                             className="cursor-pointer relative aspect-[4/3] bg-[#EAE5DE] overflow-hidden"
                           >
                             <Image
@@ -847,6 +945,25 @@ function AlbumWorkspaceContent() {
                     );
                   })}
                 </div>
+                {filteredPhotos.length > visiblePhotoLimit && (
+                  <div className="flex items-center justify-center gap-3 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setVisiblePhotoLimit((v) => v + 60)}
+                      className="cursor-pointer px-5 py-2.5 rounded-sm bg-[#191816] text-[#FBF9F5] text-xs font-semibold uppercase tracking-wider hover:bg-[#8F4832] transition-colors"
+                    >
+                      Show More (+{Math.min(60, filteredPhotos.length - visiblePhotoLimit)} of {filteredPhotos.length - visiblePhotoLimit} remaining)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisiblePhotoLimit(filteredPhotos.length)}
+                      className="cursor-pointer px-4 py-2.5 rounded-sm border border-[#D5CCC0] bg-[#FFFFFF] text-xs font-semibold text-[#191816] hover:border-[#191816]"
+                    >
+                      Show All ({filteredPhotos.length})
+                    </button>
+                  </div>
+                )}
+                </>
               )}
             </div>
           )}

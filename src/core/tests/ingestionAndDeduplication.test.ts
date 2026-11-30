@@ -17,7 +17,7 @@ import {
   computeLaplacianVariance,
   computeExposureMetrics,
 } from '../modules/imageQualityAssessment';
-import { validateImageFile } from '../modules/photoIngestion';
+import { validateImageFile, MAX_ALBUM_PHOTOS, MAX_UPLOAD_BATCH_FILES } from '../modules/photoIngestion';
 import { CuratedPhotoItem } from '../types';
 
 describe('Step 2 Photo Ingestion & Duplicate Intelligence Engine Tests', () => {
@@ -324,5 +324,43 @@ describe('Step 2 Photo Ingestion & Duplicate Intelligence Engine Tests', () => {
     assert.strictEqual(exposure.clippedHighlightsPercent, 40);
     assert.ok(exposure.flags.includes('underexposed_shadows'));
     assert.ok(exposure.flags.includes('clipped_highlights'));
+  });
+
+  it('Capacity & Performance: Supports 10,000 photo cap and high-volume duplicate analysis', () => {
+    assert.strictEqual(MAX_ALBUM_PHOTOS, 10000);
+    assert.strictEqual(MAX_UPLOAD_BATCH_FILES, 10000);
+
+    // Synthesize 1,000 photos with distinct 64-bit hashes + 1 exact duplicate
+    const batch: CuratedPhotoItem[] = [];
+    for (let i = 0; i < 1000; i++) {
+      const bitStr = i
+        .toString(2)
+        .padStart(16, '0')
+        .repeat(4);
+      batch.push({
+        id: `bulk-${i}`,
+        fileName: `img_${i}.jpg`,
+        fileSizeBytes: 2048,
+        mimeType: 'image/jpeg',
+        previewUrl: '',
+        uploadedAt: '2026-06-01T10:00:00Z',
+        exactHash: { method: 'SHA-256', hashHex: `sha-${i}`, byteSize: 2048 },
+        perceptualHash: { method: 'dHash-64', bitString: bitStr },
+        curationDecision: { status: 'included', userOverride: false },
+      });
+    }
+    batch.push({
+      ...batch[0],
+      id: 'bulk-exact-dup',
+      fileName: 'img_0_dup.jpg',
+    });
+
+    const t0 = Date.now();
+    const res = runComprehensiveDuplicateAnalysis(batch);
+    const elapsed = Date.now() - t0;
+
+    assert.strictEqual(res.updatedPhotos.length, 1001);
+    assert.strictEqual(res.summary.exactDuplicates, 2);
+    assert.ok(elapsed < 2000, `1,000-photo dedupe should complete rapidly (took ${elapsed}ms)`);
   });
 });

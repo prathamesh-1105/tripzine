@@ -37,7 +37,11 @@ import {
   addNewSpread,
 } from '@/core/modules/studioEditor/spreadOperations';
 import { executeSafeRegeneration } from '@/core/modules/studioEditor/safeRegeneration';
-import { generateAlbumLayout, selectBestCoverPhoto } from '@/core/modules/collageLayoutEngine';
+import {
+  generateAlbumLayout,
+  getPhotoPlacementCoverage,
+  selectBestCoverPhoto,
+} from '@/core/modules/collageLayoutEngine';
 import { StudioToolbar } from './StudioToolbar';
 import { InteractivePageCanvas } from './InteractivePageCanvas';
 import { StudioPropertiesPanel } from './StudioPropertiesPanel';
@@ -315,10 +319,15 @@ export function EditorialStudioWorkspace({
     }
   };
 
-  // One-click AI creative composition (smart cover + 2-page panoramas + 3-4 crisp photos + stickers)
+  const coverage = useMemo(
+    () => getPhotoPlacementCoverage(photos, currentSpreads),
+    [photos, currentSpreads]
+  );
+
+  // One-click AI creative composition (uses ALL non-duplicate photos + smart cover + 2-page panoramas + 3-4 crisp photos + stickers)
   const handleAiCreativeCompose = () => {
     const composed = generateAlbumLayout(photos, theme, formatSpec, {
-      targetPageCount: currentSpreads.length * 2,
+      targetPageCount: Math.max(formatSpec.minPages || 20, currentSpreads.length * 2),
       density: 'balanced',
       sequencingMode: 'editorial-rhythm',
       includeChapterDividers: false,
@@ -424,6 +433,30 @@ export function EditorialStudioWorkspace({
         onAiCreativeCompose={handleAiCreativeCompose}
         onExportPdf={() => setIsExportModalOpen(true)}
       />
+
+      {/* Photo Coverage Indicator Banner */}
+      {photos.length > 0 && (
+        <div className="bg-[#FFFFFF] border border-[#E8E2D5] rounded-sm px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-[#5C564E]">
+            <span className="font-semibold text-[#191816]">
+              Studio Photo Coverage: {coverage.placedCount} / {coverage.totalUniqueEligible} unique photos placed
+            </span>
+            {coverage.duplicatesExcludedCount > 0 && (
+              <span className="text-[#8F877E]">
+                • {coverage.duplicatesExcludedCount} duplicate/excluded skipped
+              </span>
+            )}
+          </div>
+          {coverage.unplacedPhotoIds.length > 0 && (
+            <button
+              onClick={handleAiCreativeCompose}
+              className="cursor-pointer px-3 py-1 rounded-xs bg-[#191816] text-[#FBF9F5] text-[11px] font-semibold uppercase tracking-wider hover:bg-[#8F4832] transition-colors"
+            >
+              Place {coverage.unplacedPhotoIds.length} Remaining Photo{coverage.unplacedPhotoIds.length === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 2. Main Studio Canvas & Contextual Inspector Area */}
       <div className="flex flex-col lg:flex-row gap-4 min-h-[640px]">

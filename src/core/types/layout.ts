@@ -114,5 +114,6 @@ export interface AlbumLayoutGenerationOptions {
   includeChapterDividers?: boolean;
   formatId?: AlbumFormatId;
   preserveUserCustomizedPages?: boolean;
+  strictPageCount?: boolean;
 }
 

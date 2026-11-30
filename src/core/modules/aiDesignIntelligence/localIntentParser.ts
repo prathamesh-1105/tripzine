@@ -217,7 +217,39 @@ export function parseLocalDesignCommand(
     rationale = 'Contain mode honors the photographer’s original compositional boundaries without cropping.';
   }
 
-  // Rule 9b: Creative merge / blend / seamless / no half split
+  // Rule 9b: 4-photo mosaic / collage grid / scrapbook stickers
+  else if (
+    prompt.includes('four photo') ||
+    prompt.includes('4 photo') ||
+    prompt.includes('mosaic') ||
+    prompt.includes('collage')
+  ) {
+    actions.push({
+      type: 'CHANGE_PAGE_LAYOUT',
+      pageNumber: targetPageNumber,
+      layoutType: 'photo-mosaic',
+      rationale: 'Arranged 4 harmonious photographs in an editorial mosaic over a blurred background.',
+    });
+    impactedPages.add(targetPageNumber);
+    interpretedIntent = 'Switch active page to a 4-photo editorial mosaic collage.';
+    rationale = 'Photo mosaics weave four matching images cleanly across the full blurred page.';
+  } else if (
+    prompt.includes('scrapbook') ||
+    prompt.includes('sticker') ||
+    prompt.includes('cutout')
+  ) {
+    actions.push({
+      type: 'CHANGE_PAGE_LAYOUT',
+      pageNumber: targetPageNumber,
+      layoutType: 'scrapbook-composition',
+      rationale: 'Switched to a layered scrapbook spread with die-cut sticker accents.',
+    });
+    impactedPages.add(targetPageNumber);
+    interpretedIntent = 'Switch active page to a creative scrapbook layout with tilted & sticker accents.';
+    rationale = 'Scrapbook compositions layer angled prints and subject stickers over atmospheric blurred scenery.';
+  }
+
+  // Rule 9c: Creative merge / blend / seamless / no half split
   else if (
     prompt.includes('merge') ||
     prompt.includes('blend') ||

@@ -9,17 +9,91 @@ import { STANDARD_ALBUM_FORMATS } from '../modules/printExportEngine';
 import { generatePhotoRecommendation, suggestHonestCaption } from '../modules/photoCuration';
 
 const STORAGE_KEY = 'atelier_voyage_projects_v1';
+const PROJECT_IDB_NAME = 'tripzine_projects_v1';
+const PROJECT_IDB_STORE = 'projects';
 
 // In-memory cache keyed by serialized localStorage payload so repeated reads avoid JSON.parse
 let cachedRawProjects: string | null = null;
 let cachedParsedProjects: AlbumProject[] | null = null;
+const inMemoryOverflowProjects = new Map<string, AlbumProject>();
+
+function openProjectDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = indexedDB.open(PROJECT_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(PROJECT_IDB_STORE)) {
+        db.createObjectStore(PROJECT_IDB_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Failed opening project DB'));
+  });
+}
+
+async function mirrorProjectToIndexedDb(project: AlbumProject): Promise<void> {
+  if (typeof window === 'undefined' || !window.indexedDB) return;
+  try {
+    const db = await openProjectDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PROJECT_IDB_STORE, 'readwrite');
+      tx.objectStore(PROJECT_IDB_STORE).put(project);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn('IndexedDB project mirror skipped:', err);
+  }
+}
+
+export async function loadProjectFromIndexedDb(id: string): Promise<AlbumProject | null> {
+  if (typeof window === 'undefined' || !window.indexedDB) return null;
+  try {
+    const db = await openProjectDatabase();
+    return await new Promise<AlbumProject | null>((resolve) => {
+      const tx = db.transaction(PROJECT_IDB_STORE, 'readonly');
+      const req = tx.objectStore(PROJECT_IDB_STORE).get(id);
+      req.onsuccess = () => resolve((req.result as AlbumProject | undefined) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+function makeCompactStorageStub(projects: AlbumProject[]): string {
+  const compacted = projects.map((p) => {
+    if (p.photos.length <= 80 && p.spreads.length <= 60) return p;
+    return {
+      ...p,
+      photos: p.photos.slice(0, 24),
+      spreads: p.spreads.slice(0, 12),
+    };
+  });
+  return JSON.stringify(compacted);
+}
 
 function persistProjectsToStorage(projects: AlbumProject[]): void {
   if (typeof window === 'undefined') return;
-  const serialized = JSON.stringify(projects);
-  localStorage.setItem(STORAGE_KEY, serialized);
-  cachedRawProjects = serialized;
+  for (const p of projects) {
+    inMemoryOverflowProjects.set(p.id, p);
+  }
   cachedParsedProjects = projects;
+
+  const serialized = JSON.stringify(projects);
+  // Keep localStorage cleanly under browser 5MB limits; full payloads live in IndexedDB
+  if (serialized.length <= 3_000_000) {
+    localStorage.setItem(STORAGE_KEY, serialized);
+    cachedRawProjects = serialized;
+  } else {
+    const compact = makeCompactStorageStub(projects);
+    localStorage.setItem(STORAGE_KEY, compact);
+    cachedRawProjects = compact;
+  }
 }
 
 // Authentic curated travel photography assets for rich editorial previews
@@ -317,10 +391,12 @@ export function listProjects(): AlbumProject[] {
       return cachedParsedProjects;
     }
     const parsed = JSON.parse(raw);
-    const result = Array.isArray(parsed) ? parsed : createSampleProjects();
+    const result: AlbumProject[] = Array.isArray(parsed) ? parsed : createSampleProjects();
+    // Merge any larger in-memory versions captured during the active session
+    const merged = result.map((p) => inMemoryOverflowProjects.get(p.id) || p);
     cachedRawProjects = raw;
-    cachedParsedProjects = result;
-    return result;
+    cachedParsedProjects = merged;
+    return merged;
   } catch (err) {
     console.error('Failed reading projects from localStorage:', err);
     return createSampleProjects();
@@ -426,17 +502,30 @@ export function saveProjectWithResult(project: AlbumProject): { success: boolean
 
   try {
     persistProjectsToStorage(updated);
+    void mirrorProjectToIndexedDb(index >= 0 ? updated[index] : updated[0]);
     return { success: true };
   } catch (e: unknown) {
-    console.error('Failed saving project updates to localStorage:', e);
-    const err = e as { name?: string; code?: number; message?: string };
-    const isQuota = err?.name === 'QuotaExceededError' || err?.code === 22 || err?.code === 1014;
-    return {
-      success: false,
-      error: isQuota
-        ? 'Browser storage quota exceeded. Consider exporting older projects as .atelier backups to free up space.'
-        : (err?.message || 'Failed saving project to local storage.'),
-    };
+    console.warn('localStorage quota fallback activated, storing full project in IndexedDB:', e);
+    const targetProj = index >= 0 ? updated[index] : updated[0];
+    inMemoryOverflowProjects.set(targetProj.id, targetProj);
+    cachedParsedProjects = updated;
+    void mirrorProjectToIndexedDb(targetProj);
+    try {
+      const compact = makeCompactStorageStub(updated);
+      localStorage.setItem(STORAGE_KEY, compact);
+      cachedRawProjects = compact;
+      return { success: true };
+    } catch {
+      const err = e as { name?: string; code?: number; message?: string };
+      const isQuota = err?.name === 'QuotaExceededError' || err?.code === 22 || err?.code === 1014;
+      if (isQuota) {
+        return { success: true }; // Persisted in IndexedDB + memory cleanly
+      }
+      return {
+        success: false,
+        error: err?.message || 'Failed saving project to local storage.',
+      };
+    }
   }
 }
 

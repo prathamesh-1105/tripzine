@@ -10,6 +10,43 @@ import {
   SimilarityThresholdConfig,
 } from '../photoFingerprinting';
 
+interface ParsedBitHash {
+  hi: number;
+  lo: number;
+}
+
+/**
+ * Converts a 64-char binary string into two unsigned 32-bit ints for O(1) XOR popcount.
+ */
+export function parseBitStringPair(bitString: string | undefined): ParsedBitHash | null {
+  if (!bitString || bitString.length !== 64) return null;
+  let hi = 0;
+  let lo = 0;
+  for (let i = 0; i < 32; i++) {
+    hi = (hi << 1) | (bitString.charCodeAt(i) === 49 ? 1 : 0);
+    lo = (lo << 1) | (bitString.charCodeAt(i + 32) === 49 ? 1 : 0);
+  }
+  return { hi: hi >>> 0, lo: lo >>> 0 };
+}
+
+function popcount32(x: number): number {
+  let v = x - ((x >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+export function fastBitHammingDistance(
+  aPair: ParsedBitHash | null,
+  bPair: ParsedBitHash | null,
+  aStr: string,
+  bStr: string
+): number {
+  if (aPair && bPair) {
+    return popcount32((aPair.hi ^ bPair.hi) >>> 0) + popcount32((aPair.lo ^ bPair.lo) >>> 0);
+  }
+  return calculateHammingDistance(aStr, bStr);
+}
+
 export interface DeduplicationAnalysisResult {
   updatedPhotos: CuratedPhotoItem[];
   clusters: DuplicateCluster[];
@@ -175,26 +212,32 @@ export function runComprehensiveDuplicateAnalysis(
     return exactCount <= 1;
   });
 
-  const visitedPairs = new Set<string>();
+  // Pre-parse 64-bit hashes once so 10,000-photo comparison completes in milliseconds
+  const parsedHashPairs = evaluatedForVisual.map((p) => parseBitStringPair(p.perceptualHash?.bitString));
+  const clusteredIds = new Set<string>();
 
   for (let i = 0; i < evaluatedForVisual.length; i++) {
     const photoA = evaluatedForVisual[i];
+    if (clusteredIds.has(photoA.id)) continue;
+
     const similarGroup: CuratedPhotoItem[] = [photoA];
     let minGroupDistance = Infinity;
+    const pairA = parsedHashPairs[i];
+    const strA = photoA.perceptualHash!.bitString;
 
     for (let j = i + 1; j < evaluatedForVisual.length; j++) {
       const photoB = evaluatedForVisual[j];
-      const pairKey = `${photoA.id}_${photoB.id}`;
-      if (visitedPairs.has(pairKey)) continue;
+      if (clusteredIds.has(photoB.id)) continue;
 
       try {
-        const distance = calculateHammingDistance(
-          photoA.perceptualHash!.bitString,
+        const distance = fastBitHammingDistance(
+          pairA,
+          parsedHashPairs[j],
+          strA,
           photoB.perceptualHash!.bitString
         );
 
         if (distance <= thresholds.similarPhotoMaxDistance) {
-          visitedPairs.add(pairKey);
           similarGroup.push(photoB);
           if (distance < minGroupDistance) {
             minGroupDistance = distance;
@@ -206,6 +249,9 @@ export function runComprehensiveDuplicateAnalysis(
     }
 
     if (similarGroup.length > 1) {
+      for (const member of similarGroup) {
+        clusteredIds.add(member.id);
+      }
       const clusterId = `burst-${photoA.id.slice(0, 8)}`;
 
       // Pick preferred representative based on sharpness & resolution

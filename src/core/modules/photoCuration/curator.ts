@@ -4,7 +4,7 @@ import {
   PhotoCurationRecommendation,
   SimilarSceneGroup,
 } from '../../types';
-import { calculateHammingDistance } from '../photoFingerprinting';
+import { parseBitStringPair, fastBitHammingDistance } from '../duplicateDetection';
 
 export interface ScoredRoleResult {
   role: EditorialPhotoRole;
@@ -206,6 +206,14 @@ export function identifySimilarSceneGroups(
   const groups: SimilarSceneGroup[] = [];
   const processedPhotoIds = new Set<string>();
 
+  const parsedPairs = photos.map((p) => parseBitStringPair(p.perceptualHash?.bitString));
+  const timestamps = photos.map((p) => {
+    const raw = p.scene?.exifData?.dateTimeOriginal;
+    if (!raw) return NaN;
+    const ms = new Date(raw).getTime();
+    return Number.isNaN(ms) ? NaN : ms;
+  });
+
   for (let i = 0; i < photos.length; i++) {
     const photoA = photos[i];
     if (processedPhotoIds.has(photoA.id)) continue;
@@ -213,6 +221,8 @@ export function identifySimilarSceneGroups(
     const groupMembers: string[] = [photoA.id];
     let preferredPhotoId = photoA.id;
     let maxSharpness = photoA.quality?.sharpnessScore || 0;
+    const pairA = parsedPairs[i];
+    const timeAMs = timestamps[i];
 
     for (let j = i + 1; j < photos.length; j++) {
       const photoB = photos[j];
@@ -222,7 +232,9 @@ export function identifySimilarSceneGroups(
 
       // 1. Perceptual dHash check for similar scene (distance 9 to 16)
       if (photoA.perceptualHash && photoB.perceptualHash) {
-        const dist = calculateHammingDistance(
+        const dist = fastBitHammingDistance(
+          pairA,
+          parsedPairs[j],
           photoA.perceptualHash.bitString,
           photoB.perceptualHash.bitString
         );
@@ -232,11 +244,9 @@ export function identifySimilarSceneGroups(
       }
 
       // 2. EXIF Temporal proximity check (< 90 seconds)
-      const timeA = photoA.scene?.exifData?.dateTimeOriginal;
-      const timeB = photoB.scene?.exifData?.dateTimeOriginal;
-      if (timeA && timeB) {
-        const diffSec = Math.abs(new Date(timeA).getTime() - new Date(timeB).getTime()) / 1000;
-        if (diffSec <= 90) {
+      const timeBMs = timestamps[j];
+      if (!Number.isNaN(timeAMs) && !Number.isNaN(timeBMs)) {
+        if (Math.abs(timeAMs - timeBMs) <= 90_000) {
           isSimilarScene = true;
         }
       }

@@ -270,9 +270,16 @@ export function selectBestPhotoForSlot(
 ): CuratedPhotoItem | null {
   if (candidates.length === 0) return null;
 
-  // 1. Separate available (unassigned) candidates from already-used ones
-  const available = candidates.filter((c) => !usedPhotoIds.has(c.photo.id));
-  const pool = available.length > 0 ? available : options.allowReuse ? candidates : [];
+  // 1. Separate available (unassigned) candidates from already-used ones.
+  // For huge 1,000–10,000 photo albums, inspect a rolling window of candidates so layout runs in O(N).
+  const available: ScoredPhotoCandidate[] = [];
+  const cap = options.allowReuse ? 250 : 180;
+  for (let i = 0; i < candidates.length && available.length < cap; i++) {
+    if (!usedPhotoIds.has(candidates[i].photo.id)) {
+      available.push(candidates[i]);
+    }
+  }
+  const pool = available.length > 0 ? available : options.allowReuse ? candidates.slice(0, 120) : [];
 
   if (pool.length === 0) return null;
 
