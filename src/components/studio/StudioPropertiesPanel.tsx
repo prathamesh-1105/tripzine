@@ -100,16 +100,24 @@ export function StudioPropertiesPanel({
     : null;
 
   return (
-    <aside className="w-80 sm:w-88 bg-[#FFFFFF] border-l border-[#E8E2D5] flex flex-col h-full overflow-y-auto text-xs shrink-0 shadow-xs">
+    <aside
+      className={`w-full lg:w-88 bg-[#FFFFFF] border border-[#E8E2D5] rounded-sm flex flex-col h-full overflow-y-auto text-xs shrink-0 transition-all ${
+        selectedSlot ? 'ring-2 ring-[#8F4832] shadow-lg' : 'shadow-xs'
+      }`}
+    >
       {/* 1. Contextual Header */}
-      <div className="p-4 border-b border-[#E8E2D5] bg-[#FAF8F5] flex items-center justify-between">
+      <div
+        className={`p-4 border-b border-[#E8E2D5] flex items-center justify-between ${
+          selectedSlot ? 'bg-[#FDF6F0]' : 'bg-[#FAF8F5]'
+        }`}
+      >
         <div>
           <span className="text-[10px] uppercase font-bold tracking-[0.15em] text-[#8F4832] block">
-            {selectedSlot ? 'Photo Frame Inspector' : 'Page & Layout Inspector'}
+            {selectedSlot ? 'Photo Editor Open' : 'Page & Layout Inspector'}
           </span>
           <h3 className="font-editorial-serif text-base font-semibold text-[#191816]">
             {selectedSlot
-              ? `Frame on Folio ${page.pageNumber}`
+              ? `Editing Photo on Page ${page.pageNumber}`
               : `Folio ${page.pageNumber} (${page.isLeftSpread ? 'Left Page' : 'Right Page'})`}
           </h3>
         </div>

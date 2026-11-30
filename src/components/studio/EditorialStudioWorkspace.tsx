@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { RotateCcw, RotateCw, Trash2, Scissors, ArrowRightLeft, X } from 'lucide-react';
 import {
@@ -121,6 +121,16 @@ export function EditorialStudioWorkspace({
 
   // Active selection state
   const [selection, setSelection] = useState<StudioSelection>(null);
+  const inspectorContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleSelectPhotoSlot = useCallback((pageNumber: number, slotId: string) => {
+    setSelection({ type: 'slot', pageNumber, slotId });
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      requestAnimationFrame(() => {
+        inspectorContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  }, []);
 
   // Modal states
   const [photoPickerTarget, setPhotoPickerTarget] = useState<{
@@ -649,9 +659,7 @@ export function EditorialStudioWorkspace({
                     formatSpec={formatSpec}
                     selection={selection}
                     showSafeMargins={showSafeMargins}
-                    onSelectSlot={(pageNumber, slotId) =>
-                      setSelection({ type: 'slot', pageNumber, slotId })
-                    }
+                    onSelectSlot={handleSelectPhotoSlot}
                     onSelectPage={(pageNumber) => setSelection({ type: 'page', pageNumber })}
                     onUpdateSlotGeometry={handleUpdateSlotGeometry}
                     onOpenPhotoPicker={(pageNumber, slotId) =>
@@ -671,9 +679,7 @@ export function EditorialStudioWorkspace({
                     formatSpec={formatSpec}
                     selection={selection}
                     showSafeMargins={showSafeMargins}
-                    onSelectSlot={(pageNumber, slotId) =>
-                      setSelection({ type: 'slot', pageNumber, slotId })
-                    }
+                    onSelectSlot={handleSelectPhotoSlot}
                     onSelectPage={(pageNumber) => setSelection({ type: 'page', pageNumber })}
                     onUpdateSlotGeometry={handleUpdateSlotGeometry}
                     onOpenPhotoPicker={(pageNumber, slotId) =>
@@ -689,24 +695,26 @@ export function EditorialStudioWorkspace({
         </div>
 
         {/* Right Contextual Inspector Properties Panel */}
-        <StudioPropertiesPanel
-          selection={selection}
-          page={inspectedPage}
-          photoMap={photoMap}
-          photos={photos}
-          theme={theme}
-          onCloseSelection={() => setSelection(null)}
-          onUpdateSlotGeometry={handleUpdateSlotGeometry}
-          onUpdatePageText={handleUpdatePageText}
-          onUpdatePageBackground={handleUpdatePageBackground}
-          onSwitchPageLayout={handleSwitchPageLayout}
-          onOpenPhotoPicker={(pageNumber, slotId) => setPhotoPickerTarget({ pageNumber, slotId })}
-          onRemovePhotoFromSlot={handleRemovePhotoFromSlot}
-          onDeletePhotoFromAlbum={onDeletePhotoFromAlbum ? handleDeletePhotoFromStudio : undefined}
-          onDuplicateSpread={handleDuplicateSpread}
-          onDeleteSpread={handleDeleteSpread}
-          onAddSpread={handleAddSpread}
-        />
+        <div ref={inspectorContainerRef} className="shrink-0">
+          <StudioPropertiesPanel
+            selection={selection}
+            page={inspectedPage}
+            photoMap={photoMap}
+            photos={photos}
+            theme={theme}
+            onCloseSelection={() => setSelection(null)}
+            onUpdateSlotGeometry={handleUpdateSlotGeometry}
+            onUpdatePageText={handleUpdatePageText}
+            onUpdatePageBackground={handleUpdatePageBackground}
+            onSwitchPageLayout={handleSwitchPageLayout}
+            onOpenPhotoPicker={(pageNumber, slotId) => setPhotoPickerTarget({ pageNumber, slotId })}
+            onRemovePhotoFromSlot={handleRemovePhotoFromSlot}
+            onDeletePhotoFromAlbum={onDeletePhotoFromAlbum ? handleDeletePhotoFromStudio : undefined}
+            onDuplicateSpread={handleDuplicateSpread}
+            onDeleteSpread={handleDeleteSpread}
+            onAddSpread={handleAddSpread}
+          />
+        </div>
       </div>
 
       {/* 3. Bottom Page Filmstrip Ribbon */}

@@ -204,12 +204,22 @@ export function InteractivePageCanvas({
 
     const handlePointerUp = () => {
       if (activeInteraction) {
-        onUpdateSlotGeometry(page.pageNumber, activeInteraction.slotId, {
-          xPercent: activeInteraction.currentGeometry.xPercent,
-          yPercent: activeInteraction.currentGeometry.yPercent,
-          widthPercent: activeInteraction.currentGeometry.widthPercent,
-          heightPercent: activeInteraction.currentGeometry.heightPercent,
-        });
+        const init = activeInteraction.initialSlot;
+        const cur = activeInteraction.currentGeometry;
+        const moved =
+          Math.abs(cur.xPercent - init.xPercent) > 0.25 ||
+          Math.abs(cur.yPercent - init.yPercent) > 0.25 ||
+          Math.abs(cur.widthPercent - init.widthPercent) > 0.25 ||
+          Math.abs(cur.heightPercent - init.heightPercent) > 0.25;
+
+        if (moved) {
+          onUpdateSlotGeometry(page.pageNumber, activeInteraction.slotId, {
+            xPercent: cur.xPercent,
+            yPercent: cur.yPercent,
+            widthPercent: cur.widthPercent,
+            heightPercent: cur.heightPercent,
+          });
+        }
       }
       setActiveInteraction(null);
     };
@@ -429,6 +439,10 @@ export function InteractivePageCanvas({
                 zIndex: isSlotSelected ? 25 : (slot.zIndex || 5),
               }}
               onPointerDown={(e) => handleStartDrag(e, slot)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectSlot(page.pageNumber, slot.slotId);
+              }}
               className={`absolute cursor-move transition-shadow ${
                 isSlotSelected
                   ? 'ring-2 ring-[#191816] shadow-xl z-30'
