@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Plus, Menu, X } from 'lucide-react';
+import Image from 'next/image';
+import { Plus, Menu, X } from 'lucide-react';
 
 interface NavbarProps {
   onCreateClick?: () => void;
@@ -17,9 +18,14 @@ export function Navbar({ onCreateClick }: NavbarProps) {
         <div className="flex h-16 items-center justify-between">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-sm bg-[#191816] flex items-center justify-center text-[#FBF9F5] group-hover:bg-[#8F4832] transition-colors">
-              <BookOpen className="w-4 h-4 stroke-[1.5]" />
-            </div>
+            <Image
+              src="/tripzine-logo.png"
+              alt="Tripzine logo"
+              width={36}
+              height={36}
+              priority
+              className="w-9 h-9 object-contain transition-transform group-hover:scale-105"
+            />
             <span className="font-editorial-serif text-xl font-semibold tracking-wider text-[#191816] uppercase">
               Tripzine
             </span>

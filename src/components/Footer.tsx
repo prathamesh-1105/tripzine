@@ -2,14 +2,20 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { BookOpen } from 'lucide-react';
+import Image from 'next/image';
 
 export function Footer() {
   return (
     <footer className="bg-[#191816] text-[#FBF9F5] border-t border-[#2C2926] py-8">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
         <div className="flex items-center gap-2.5">
-          <BookOpen className="w-4 h-4 text-[#C89666]" />
+          <Image
+            src="/tripzine-logo.png"
+            alt="Tripzine logo"
+            width={24}
+            height={24}
+            className="w-6 h-6 object-contain"
+          />
           <span className="font-editorial-serif text-base tracking-wider uppercase font-semibold">
             Tripzine
           </span>

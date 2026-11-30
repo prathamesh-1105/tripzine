@@ -21,6 +21,10 @@ export const metadata: Metadata = {
   title: "Tripzine — Intelligent Travel Albums & Editorial Monographs",
   description:
     "Transform raw travel memories into curated, museum-grade photo books. Intelligent duplicate elimination, quality grading, destination-aware design, and press-ready 300 DPI PDF export.",
+  icons: {
+    icon: "/tripzine-logo.png",
+    apple: "/tripzine-logo.png",
+  },
   keywords: [
     "travel album",
     "photo book designer",
