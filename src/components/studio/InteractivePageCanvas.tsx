@@ -5,8 +5,11 @@ import Image from 'next/image';
 import {
   ImagePlus,
   AlertTriangle,
+  Trash2,
+  Scissors,
+  X,
 } from 'lucide-react';
-import { AlbumPage, LayoutSlot, CuratedPhotoItem, DestinationTheme } from '@/core/types';
+import { AlbumPage, LayoutSlot, CuratedPhotoItem, DestinationTheme, DoodleStyle } from '@/core/types';
 import { AlbumFormatSpecification } from '@/core/types/export';
 import { getStickerPreviewUrl } from '@/core/modules/printExportEngine/canvasImageHelpers';
 import { findVacantBackgroundRegion } from '@/core/modules/collageLayoutEngine/vacantSpace';
@@ -40,6 +43,62 @@ function StickerCutoutImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+function DoodleAccentOverlay({
+  doodle,
+  accentHex,
+  isLeft,
+}: {
+  doodle?: DoodleStyle;
+  accentHex: string;
+  isLeft: boolean;
+}) {
+  if (!doodle || doodle === 'none') return null;
+
+  const cornerCls = isLeft ? 'top-3 right-3' : 'top-3 left-3';
+
+  return (
+    <div
+      className={`absolute ${cornerCls} z-20 pointer-events-none opacity-85 drop-shadow-sm`}
+      style={{ color: accentHex }}
+    >
+      {doodle === 'sun' && (
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <circle cx="18" cy="18" r="6" />
+          <path d="M18 3v5M18 28v5M3 18h5M28 18h5M7.5 7.5l3.5 3.5M25 25l3.5 3.5M28.5 7.5L25 11M11 25l-3.5 3.5" />
+        </svg>
+      )}
+      {doodle === 'compass' && (
+        <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <circle cx="19" cy="19" r="14" strokeDasharray="3 2" />
+          <polygon points="19,8 22,19 19,30 16,19" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="19" cy="19" r="2" fill="currentColor" />
+        </svg>
+      )}
+      {doodle === 'postmark' && (
+        <svg width="52" height="34" viewBox="0 0 52 34" fill="none" stroke="currentColor" strokeWidth="1.2">
+          <circle cx="16" cy="17" r="11" />
+          <circle cx="16" cy="17" r="8" strokeDasharray="2 2" />
+          <path d="M29 12c4-2 8 2 12 0s6-2 9 0M29 18c4-2 8 2 12 0s6-2 9 0M29 24c4-2 8 2 12 0s6-2 9 0" />
+        </svg>
+      )}
+      {doodle === 'botanical' && (
+        <svg width="36" height="38" viewBox="0 0 36 38" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+          <path d="M10 34C14 22 20 12 29 5" />
+          <path d="M15 24c-5-1-8-4-9-8 4 0 8 2 9 8z" fill="currentColor" fillOpacity="0.18" />
+          <path d="M21 17c5 1 9-2 10-6-4 0-8 2-10 6z" fill="currentColor" fillOpacity="0.18" />
+          <path d="M24 10c-4-2-6-5-6-8 3 1 6 3 6 8z" fill="currentColor" fillOpacity="0.18" />
+        </svg>
+      )}
+      {doodle === 'tape' && (
+        <div
+          className="w-14 h-4 -rotate-6 border border-white/30"
+          style={{ backgroundColor: `${accentHex}44` }}
+        />
+      )}
+    </div>
+  );
+}
+
 interface InteractivePageCanvasProps {
   page: AlbumPage;
   photoMap: Map<string, CuratedPhotoItem>;
@@ -51,6 +110,8 @@ interface InteractivePageCanvasProps {
   onSelectPage: (pageNumber: number) => void;
   onUpdateSlotGeometry: (pageNumber: number, slotId: string, updates: SlotGeometryUpdate) => void;
   onOpenPhotoPicker: (pageNumber: number, slotId: string) => void;
+  onRemovePhotoFromSlot?: (pageNumber: number, slotId: string) => void;
+  onDeletePhotoFromAlbum?: (photoId: string) => void;
 }
 
 export function InteractivePageCanvas({
@@ -64,6 +125,8 @@ export function InteractivePageCanvas({
   onSelectPage,
   onUpdateSlotGeometry,
   onOpenPhotoPicker,
+  onRemovePhotoFromSlot,
+  onDeletePhotoFromAlbum,
 }: InteractivePageCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -202,16 +265,22 @@ export function InteractivePageCanvas({
 
   const safeMargins = page.safeMargins || { top: 5, bottom: 6, left: 6, right: 6 };
 
-  // Use one of the page's photos as a blurred full-bleed background (no white canvas)
-  const bgPhoto = page.slots
-    .map((s) => (s.assignedPhotoId ? photoMap.get(s.assignedPhotoId) : undefined))
-    .find((p): p is CuratedPhotoItem => Boolean(p));
+  // Background photo: either explicitly selected backgroundPhotoId or first slot photo
+  const bgPhoto =
+    (page.backgroundPhotoId ? photoMap.get(page.backgroundPhotoId) : undefined) ||
+    page.slots
+      .map((s) => (s.assignedPhotoId ? photoMap.get(s.assignedPhotoId) : undefined))
+      .find((p): p is CuratedPhotoItem => Boolean(p));
 
+  const isSharpFullBleed = page.backgroundMode === 'full-bleed-hero';
   const fallbackBg = page.pageBackgroundOverride || theme.palette?.accent || '#252320';
   const aspectRatio = formatSpec
     ? `${formatSpec.dimensions.widthInches} / ${formatSpec.dimensions.heightInches}`
     : '1 / 1';
   const vacantRegion = findVacantBackgroundRegion(page.slots);
+  const themeAccentText = theme.palette?.accentSecondary || '#EFE4D4';
+  const bgFocalX = (bgPhoto?.scene?.focalPoint?.x ?? 0.5) * 100;
+  const bgFocalY = (bgPhoto?.scene?.focalPoint?.y ?? 0.5) * 100;
 
   return (
     <div
@@ -226,7 +295,7 @@ export function InteractivePageCanvas({
     >
       {/* Page Content Container with Relative Normalized Coordinate Space */}
       <div ref={containerRef} className="absolute inset-0 overflow-hidden">
-        {/* Full-bleed Blurred Photo Background (No White Background / No Borders) */}
+        {/* Full-bleed Photo Background: either Complete Sharp Unblurred Hero OR Ambient Blurred */}
         {bgPhoto && (
           <div className="absolute inset-0 pointer-events-none overflow-hidden">
             <Image
@@ -234,11 +303,31 @@ export function InteractivePageCanvas({
               alt=""
               fill
               sizes="50vw"
-              className="object-cover scale-125 blur-2xl brightness-90 saturate-125"
+              style={{
+                objectPosition: `${bgFocalX}% ${bgFocalY}%`,
+              }}
+              className={
+                isSharpFullBleed
+                  ? 'object-cover'
+                  : 'object-cover scale-125 blur-2xl brightness-90 saturate-125'
+              }
             />
-            <div className="absolute inset-0 bg-[#191816]/25" />
+            <div
+              className={
+                isSharpFullBleed
+                  ? 'absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/30'
+                  : 'absolute inset-0 bg-[#191816]/25'
+              }
+            />
           </div>
         )}
+
+        {/* Theme-aligned Travel Doodle Accent */}
+        <DoodleAccentOverlay
+          doodle={page.doodleAccent}
+          accentHex={themeAccentText}
+          isLeft={page.isLeftSpread}
+        />
 
         {/* Safe Margins Overlay (Dashed Guides) */}
         {showSafeMargins && (
@@ -257,10 +346,10 @@ export function InteractivePageCanvas({
           </div>
         )}
 
-        {/* AI Editorial Text placed inside Vacant Blurred Background Space */}
+        {/* AI Editorial Text themed cleanly to this page & destination theme */}
         {vacantRegion && (page.pageTitle || page.narrativeQuote) && (
           <div
-            className={`absolute z-10 pointer-events-none flex flex-col justify-center px-2 ${
+            className={`absolute z-10 pointer-events-none flex flex-col justify-center px-3 ${
               vacantRegion.align === 'left'
                 ? 'items-start text-left'
                 : vacantRegion.align === 'right'
@@ -274,16 +363,28 @@ export function InteractivePageCanvas({
               height: `${vacantRegion.heightPercent}%`,
             }}
           >
-            {page.pageTitle && (
-              <div className="text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-semibold text-[#EFE4D4] drop-shadow-sm leading-tight">
-                {page.pageTitle}
-              </div>
-            )}
-            {page.narrativeQuote && vacantRegion.heightPercent >= 10 && (
-              <p className="mt-1 font-editorial-serif italic text-[11px] sm:text-xs text-white/95 drop-shadow-sm leading-snug line-clamp-3">
-                {page.narrativeQuote}
-              </p>
-            )}
+            <div
+              className="rounded-sm px-2.5 py-1.5 backdrop-blur-[2px]"
+              style={{
+                backgroundColor: isSharpFullBleed ? 'rgba(20, 18, 16, 0.42)' : 'rgba(20, 18, 16, 0.18)',
+                borderLeft: vacantRegion.align === 'left' ? `2px solid ${themeAccentText}` : undefined,
+                borderRight: vacantRegion.align === 'right' ? `2px solid ${themeAccentText}` : undefined,
+              }}
+            >
+              {page.pageTitle && (
+                <div
+                  className="text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-semibold drop-shadow-sm leading-tight"
+                  style={{ color: themeAccentText }}
+                >
+                  {page.pageTitle}
+                </div>
+              )}
+              {page.narrativeQuote && vacantRegion.heightPercent >= 10 && (
+                <p className="mt-1 font-editorial-serif italic text-[11px] sm:text-xs text-[#FBF9F5] drop-shadow-sm leading-snug line-clamp-3">
+                  {page.narrativeQuote}
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -483,6 +584,61 @@ export function InteractivePageCanvas({
                     onPointerDown={(e) => handleStartResize(e, slot, 'w')}
                     className="cursor-ew-resize absolute top-1/2 -translate-y-1/2 -left-1.5 w-3 h-3 bg-[#FFFFFF] border-2 border-[#191816] rounded-xs shadow-xs z-50"
                   />
+
+                  {/* Floating Studio Quick Actions on Selected Frame */}
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="absolute -top-7 right-0 flex items-center gap-1 bg-[#191816]/95 text-[#FBF9F5] px-1.5 py-0.5 rounded-xs shadow-md z-50"
+                  >
+                    {photo && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUpdateSlotGeometry(page.pageNumber, slot.slotId, {
+                            slotStyle: slot.slotStyle === 'sticker-cutout' ? 'clean' : 'sticker-cutout',
+                          });
+                        }}
+                        className={`cursor-pointer p-1 rounded-xs transition-colors flex items-center gap-0.5 text-[9px] font-semibold ${
+                          slot.slotStyle === 'sticker-cutout'
+                            ? 'bg-[#8F4832] text-white'
+                            : 'hover:bg-white/15'
+                        }`}
+                        title="Toggle Background-Removed Cutout Sticker"
+                      >
+                        <Scissors className="w-2.5 h-2.5" />
+                        <span>{slot.slotStyle === 'sticker-cutout' ? 'Sticker ON' : 'Sticker'}</span>
+                      </button>
+                    )}
+
+                    {photo && onRemovePhotoFromSlot && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemovePhotoFromSlot(page.pageNumber, slot.slotId);
+                        }}
+                        className="cursor-pointer p-1 rounded-xs hover:bg-white/15 text-[#EAE0D5]"
+                        title="Remove photo from this frame"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+
+                    {photo && onDeletePhotoFromAlbum && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeletePhotoFromAlbum(photo.id);
+                        }}
+                        className="cursor-pointer p-1 rounded-xs bg-[#8F4832] hover:bg-[#A63A24] text-white"
+                        title="Delete image permanently from album"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
 
                   {/* Dimension pill */}
                   <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 bg-[#191816] text-[#FBF9F5] text-[9px] font-mono px-1.5 py-0.5 rounded-xs shadow-xs pointer-events-none whitespace-nowrap">

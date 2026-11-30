@@ -326,9 +326,9 @@ describe('Step 2 Photo Ingestion & Duplicate Intelligence Engine Tests', () => {
     assert.ok(exposure.flags.includes('clipped_highlights'));
   });
 
-  it('Capacity & Performance: Supports 10,000 photo cap and high-volume duplicate analysis', () => {
-    assert.strictEqual(MAX_ALBUM_PHOTOS, 10000);
-    assert.strictEqual(MAX_UPLOAD_BATCH_FILES, 10000);
+  it('Capacity & Performance: Supports 30,000 photo cap and high-volume duplicate analysis', () => {
+    assert.strictEqual(MAX_ALBUM_PHOTOS, 30000);
+    assert.strictEqual(MAX_UPLOAD_BATCH_FILES, 30000);
 
     // Synthesize 1,000 photos with distinct 64-bit hashes + 1 exact duplicate
     const batch: CuratedPhotoItem[] = [];

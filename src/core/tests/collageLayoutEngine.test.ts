@@ -705,5 +705,20 @@ describe('Step 4 Intelligent Editorial Collage and Album Layout Engine Tests', (
     assert.strictEqual(coverage.placedCount, 55, 'Every single unique photo must be placed in Studio');
     assert.strictEqual(coverage.unplacedPhotoIds.length, 0);
     assert.strictEqual(coverage.duplicatesExcludedCount, 5);
+
+    const allPages = spreads.flatMap((s) => [s.leftPage, s.rightPage]);
+    const hasSharpFullBleed = allPages.some(
+      (p) => p.backgroundMode === 'full-bleed-hero' && Boolean(p.backgroundPhotoId)
+    );
+    const hasBlurred = allPages.some((p) => (p.backgroundMode || 'blurred') === 'blurred');
+    const hasStickerOrDoodle = allPages.some(
+      (p) =>
+        (p.doodleAccent && p.doodleAccent !== 'none') ||
+        p.slots.some((sl) => sl.slotStyle === 'sticker-cutout')
+    );
+
+    assert.ok(hasSharpFullBleed, 'AI must compose some pages with complete unblurred full-bleed background images');
+    assert.ok(hasBlurred, 'AI must compose some pages with blurred ambient photo backgrounds');
+    assert.ok(hasStickerOrDoodle, 'AI must include sticker cutouts or aesthetic travel doodles');
   });
 });

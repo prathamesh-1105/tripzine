@@ -214,6 +214,7 @@ export function identifySimilarSceneGroups(
     return Number.isNaN(ms) ? NaN : ms;
   });
 
+  const maxWindow = photos.length > 2500 ? 60 : photos.length;
   for (let i = 0; i < photos.length; i++) {
     const photoA = photos[i];
     if (processedPhotoIds.has(photoA.id)) continue;
@@ -224,7 +225,8 @@ export function identifySimilarSceneGroups(
     const pairA = parsedPairs[i];
     const timeAMs = timestamps[i];
 
-    for (let j = i + 1; j < photos.length; j++) {
+    const jEnd = Math.min(photos.length, i + 1 + maxWindow);
+    for (let j = i + 1; j < jEnd; j++) {
       const photoB = photos[j];
       if (processedPhotoIds.has(photoB.id)) continue;
 

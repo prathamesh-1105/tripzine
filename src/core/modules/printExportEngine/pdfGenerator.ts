@@ -381,22 +381,93 @@ export async function generateAlbumPdf({
       color: fallbackBgColor,
     });
 
-    // 1. Blurred photo background from one of the images on this page
+    // 1. Page background: either Complete Sharp Full-Bleed Photo OR Ambient Blurred Photo
     const bgPhotoId =
+      page.backgroundPhotoId ||
       page.slots?.find((s) => Boolean(s.assignedPhotoId))?.assignedPhotoId ||
       album.cover?.coverPhotoId;
+    const isSharpFullBleedBg = page.backgroundMode === 'full-bleed-hero';
     let hasBlurredBg = false;
 
     if (bgPhotoId) {
-      const blurredBg = await resolveBlurredBg(bgPhotoId, bgDrawW, bgDrawH);
-      if (blurredBg) {
-        pdfPage.drawImage(blurredBg, {
-          x: bgDrawX,
-          y: bgDrawY,
-          width: bgDrawW,
-          height: bgDrawH,
+      if (isSharpFullBleedBg) {
+        const rawFullBg = await resolveRawBytes(bgPhotoId);
+        if (rawFullBg && rawFullBg.length > 0) {
+          const bgMeta = photosMap.get(bgPhotoId);
+          const fittedSharpBg = await renderCoverCroppedJpeg(rawFullBg, bgDrawW, bgDrawH, {
+            targetDpi: config.targetDpi,
+            focalX: bgMeta?.scene?.focalPoint?.x ?? 0.5,
+            focalY: bgMeta?.scene?.focalPoint?.y ?? 0.5,
+            darkScrimAlpha: 0.14,
+          });
+          const embeddedSharp = await embedImageSafely(doc, fittedSharpBg);
+          if (embeddedSharp) {
+            pdfPage.drawImage(embeddedSharp, {
+              x: bgDrawX,
+              y: bgDrawY,
+              width: bgDrawW,
+              height: bgDrawH,
+            });
+            hasBlurredBg = true;
+          }
+        }
+      } else {
+        const blurredBg = await resolveBlurredBg(bgPhotoId, bgDrawW, bgDrawH);
+        if (blurredBg) {
+          pdfPage.drawImage(blurredBg, {
+            x: bgDrawX,
+            y: bgDrawY,
+            width: bgDrawW,
+            height: bgDrawH,
+          });
+          hasBlurredBg = true;
+        }
+      }
+    }
+
+    // 1b. Optional Theme-Aligned Aesthetic Travel Doodle Accent
+    if (page.doodleAccent && page.doodleAccent !== 'none') {
+      const doodleColor = hexToPdfRgb(palette?.accentSecondary || '#EFE4D4', rgb(0.94, 0.89, 0.82));
+      const dCx = isLeftSpread ? geo.trimOriginX + geo.trimWidthPt - 34 : geo.trimOriginX + 34;
+      const dCy = geo.trimOriginY + geo.trimHeightPt - 34;
+
+      if (page.doodleAccent === 'sun') {
+        pdfPage.drawCircle({ x: dCx, y: dCy, size: 7, borderWidth: 1.1, borderColor: doodleColor });
+        for (let a = 0; a < 8; a++) {
+          const ang = (a * Math.PI) / 4;
+          pdfPage.drawLine({
+            start: { x: dCx + Math.cos(ang) * 10, y: dCy + Math.sin(ang) * 10 },
+            end: { x: dCx + Math.cos(ang) * 15, y: dCy + Math.sin(ang) * 15 },
+            thickness: 1.0,
+            color: doodleColor,
+          });
+        }
+      } else if (page.doodleAccent === 'compass' || page.doodleAccent === 'postmark') {
+        pdfPage.drawCircle({ x: dCx, y: dCy, size: 13, borderWidth: 0.9, borderColor: doodleColor });
+        pdfPage.drawCircle({ x: dCx, y: dCy, size: 9, borderWidth: 0.6, borderColor: doodleColor });
+        pdfPage.drawLine({
+          start: { x: dCx - 16, y: dCy },
+          end: { x: dCx + 16, y: dCy },
+          thickness: 0.6,
+          color: doodleColor,
         });
-        hasBlurredBg = true;
+      } else if (page.doodleAccent === 'tape') {
+        pdfPage.drawRectangle({
+          x: dCx - 18,
+          y: dCy - 5,
+          width: 36,
+          height: 10,
+          color: doodleColor,
+          opacity: 0.28,
+        });
+      } else if (page.doodleAccent === 'botanical') {
+        pdfPage.drawLine({
+          start: { x: dCx - 8, y: dCy - 12 },
+          end: { x: dCx + 8, y: dCy + 12 },
+          thickness: 1.1,
+          color: doodleColor,
+        });
+        pdfPage.drawCircle({ x: dCx + 2, y: dCy + 3, size: 4, borderWidth: 0.8, borderColor: doodleColor });
       }
     }
 
@@ -518,7 +589,7 @@ export async function generateAlbumPdf({
       }
     }
 
-    // 4. Render AI Editorial Text inside Vacant Blurred Background Space (collision-free)
+    // 4. Render Theme-Matched AI Editorial Text inside Vacant Space (collision-free)
     const vacantRegion = findVacantBackgroundRegion(page.slots || []);
     if (vacantRegion && (page.pageTitle || page.narrativeQuote)) {
       const vx = geo.trimOriginX + (vacantRegion.xPercent / 100) * geo.trimWidthPt;
@@ -526,6 +597,21 @@ export async function generateAlbumPdf({
       const vh = (vacantRegion.heightPercent / 100) * geo.trimHeightPt;
       const vTopY = geo.trimOriginY + geo.trimHeightPt - (vacantRegion.yPercent / 100) * geo.trimHeightPt;
       const vBottomY = vTopY - vh;
+
+      const themeHeadlineColor = hexToPdfRgb(
+        palette?.accentSecondary || '#EFE4D4',
+        rgb(0.94, 0.89, 0.82)
+      );
+
+      // Soft theme-matched contrast scrim behind text block (subtle vignette for readability)
+      pdfPage.drawRectangle({
+        x: Math.max(geo.trimOriginX, vx - 4),
+        y: Math.max(geo.trimOriginY, vBottomY + 2),
+        width: Math.min(geo.trimWidthPt, vw + 8),
+        height: Math.max(18, vh - 4),
+        color: rgb(0.08, 0.07, 0.06),
+        opacity: isSharpFullBleedBg ? 0.36 : 0.16,
+      });
 
       const showQuote = Boolean(page.narrativeQuote && vacantRegion.heightPercent >= 10);
       const titleFontSize = 8;
@@ -541,7 +627,7 @@ export async function generateAlbumPdf({
           maxWidth: vw,
           fontSize: titleFontSize,
           font: helveticaBold,
-          color: rgb(0.94, 0.89, 0.82),
+          color: themeHeadlineColor,
           align: vacantRegion.align,
           maxLines: 1,
         });

@@ -23,8 +23,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 2400,
     },
     minPages: 20,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [40, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [40, 30000],
     bleed: {
       bleedMarginMm: 3.175,    // 0.125 inches
       trimSafeMarginMm: 6.35,   // 0.25 inches
@@ -48,8 +48,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 3000,
     },
     minPages: 24,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [60, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [60, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,
@@ -73,8 +73,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 3300,
     },
     minPages: 24,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [50, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [50, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,
@@ -98,8 +98,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 2550,
     },
     minPages: 20,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [45, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [45, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,
@@ -123,8 +123,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 2400,
     },
     minPages: 20,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [40, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [40, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,
@@ -148,8 +148,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 3508,
     },
     minPages: 20,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [40, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [40, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,
@@ -173,8 +173,8 @@ export const STANDARD_ALBUM_FORMATS: Record<AlbumFormatId, AlbumFormatSpecificat
       heightPixelsAt300Dpi: 2480,
     },
     minPages: 20,
-    maxPages: 2500,
-    recommendedPhotoCountRange: [40, 10000],
+    maxPages: 8000,
+    recommendedPhotoCountRange: [40, 30000],
     bleed: {
       bleedMarginMm: 3.175,
       trimSafeMarginMm: 6.35,

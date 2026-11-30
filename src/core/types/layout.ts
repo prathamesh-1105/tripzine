@@ -70,12 +70,15 @@ export interface LayoutSlot {
   captionFontSize?: number;
 }
 
-export interface SafeMarginPercentages {
+export type SafeMarginPercentages = {
   top: number;                // e.g. 5%
   bottom: number;             // e.g. 6%
   left: number;               // Outer or spine margin
   right: number;
-}
+};
+
+export type PageBackgroundMode = 'blurred' | 'full-bleed-hero';
+export type DoodleStyle = 'none' | 'tape' | 'postmark' | 'compass' | 'sun' | 'botanical';
 
 export interface AlbumPage {
   pageNumber: number;         // 1-indexed (Page 1 is typically right-hand title folio)
@@ -88,6 +91,9 @@ export interface AlbumPage {
   chapterSubtitle?: string;
   narrativeQuote?: string;
   pageBackgroundOverride?: string;
+  backgroundMode?: PageBackgroundMode; // 'blurred' (ambient backdrop) or 'full-bleed-hero' (complete unblurred borderless image)
+  backgroundPhotoId?: string;          // Photo ID filling the entire page background
+  doodleAccent?: DoodleStyle;          // Subtle aesthetic travel doodle/stamp accent
   bleedMarginPercent?: number;// Standard bleed (typically 1.5% - 2%)
   safeMargins?: SafeMarginPercentages;
   userCustomized?: boolean;   // True if user manually altered this page

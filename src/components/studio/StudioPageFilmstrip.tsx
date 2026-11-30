@@ -45,12 +45,20 @@ export function StudioPageFilmstrip({
           const totalSlotsCount = spread.leftPage.slots.length + spread.rightPage.slots.length;
           const hasUserCustom = spread.leftPage.userCustomized || spread.rightPage.userCustomized;
 
-          const leftBgPhoto = spread.leftPage.slots
-            .map((s) => (s.assignedPhotoId && photoMap ? photoMap.get(s.assignedPhotoId) : undefined))
-            .find(Boolean);
-          const rightBgPhoto = spread.rightPage.slots
-            .map((s) => (s.assignedPhotoId && photoMap ? photoMap.get(s.assignedPhotoId) : undefined))
-            .find(Boolean);
+          const leftBgPhoto =
+            (spread.leftPage.backgroundPhotoId && photoMap
+              ? photoMap.get(spread.leftPage.backgroundPhotoId)
+              : undefined) ||
+            spread.leftPage.slots
+              .map((s) => (s.assignedPhotoId && photoMap ? photoMap.get(s.assignedPhotoId) : undefined))
+              .find(Boolean);
+          const rightBgPhoto =
+            (spread.rightPage.backgroundPhotoId && photoMap
+              ? photoMap.get(spread.rightPage.backgroundPhotoId)
+              : undefined) ||
+            spread.rightPage.slots
+              .map((s) => (s.assignedPhotoId && photoMap ? photoMap.get(s.assignedPhotoId) : undefined))
+              .find(Boolean);
 
           return (
             <div
@@ -81,7 +89,11 @@ export function StudioPageFilmstrip({
                       alt=""
                       fill
                       sizes="80px"
-                      className="object-cover blur-xs brightness-75 scale-110"
+                      className={
+                        spread.leftPage.backgroundMode === 'full-bleed-hero'
+                          ? 'object-cover'
+                          : 'object-cover blur-xs brightness-75 scale-110'
+                      }
                     />
                   )}
                 </div>
@@ -99,7 +111,11 @@ export function StudioPageFilmstrip({
                       alt=""
                       fill
                       sizes="80px"
-                      className="object-cover blur-xs brightness-75 scale-110"
+                      className={
+                        spread.rightPage.backgroundMode === 'full-bleed-hero'
+                          ? 'object-cover'
+                          : 'object-cover blur-xs brightness-75 scale-110'
+                      }
                     />
                   )}
                 </div>

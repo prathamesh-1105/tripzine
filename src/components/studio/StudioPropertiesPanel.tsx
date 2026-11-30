@@ -16,6 +16,8 @@ import {
   Plus,
   Copy,
   ChevronRight,
+  Scissors,
+  Sparkles,
 } from 'lucide-react';
 import {
   AlbumPage,
@@ -23,6 +25,8 @@ import {
   DestinationTheme,
   SpreadLayoutType,
   CaptionPlacement,
+  PageBackgroundMode,
+  DoodleStyle,
 } from '@/core/types';
 import { StudioSelection, SlotGeometryUpdate, TextElementUpdate } from '@/core/types/studio';
 import { CORE_LAYOUT_TYPES, EDITORIAL_BLUEPRINTS } from '@/core/modules/collageLayoutEngine/blueprints';
@@ -31,14 +35,24 @@ interface StudioPropertiesPanelProps {
   selection: StudioSelection;
   page: AlbumPage | null;
   photoMap: Map<string, CuratedPhotoItem>;
+  photos?: CuratedPhotoItem[];
   theme: DestinationTheme;
   onCloseSelection: () => void;
   onUpdateSlotGeometry: (pageNumber: number, slotId: string, updates: SlotGeometryUpdate) => void;
   onUpdatePageText: (pageNumber: number, updates: TextElementUpdate) => void;
-  onUpdatePageBackground: (pageNumber: number, bgOverride: string | undefined) => void;
+  onUpdatePageBackground: (
+    pageNumber: number,
+    bgOverride: string | undefined,
+    extra?: {
+      backgroundMode?: PageBackgroundMode;
+      backgroundPhotoId?: string | null;
+      doodleAccent?: DoodleStyle;
+    }
+  ) => void;
   onSwitchPageLayout: (pageNumber: number, newLayout: SpreadLayoutType) => void;
   onOpenPhotoPicker: (pageNumber: number, slotId: string) => void;
   onRemovePhotoFromSlot: (pageNumber: number, slotId: string) => void;
+  onDeletePhotoFromAlbum?: (photoId: string) => void;
   onDuplicateSpread: () => void;
   onDeleteSpread: () => void;
   onAddSpread: () => void;
@@ -48,6 +62,7 @@ export function StudioPropertiesPanel({
   selection,
   page,
   photoMap,
+  photos = [],
   theme,
   onCloseSelection,
   onUpdateSlotGeometry,
@@ -56,6 +71,7 @@ export function StudioPropertiesPanel({
   onSwitchPageLayout,
   onOpenPhotoPicker,
   onRemovePhotoFromSlot,
+  onDeletePhotoFromAlbum,
   onDuplicateSpread,
   onDeleteSpread,
   onAddSpread,
@@ -144,7 +160,7 @@ export function StudioPropertiesPanel({
                     </div>
                   </div>
 
-                  {/* Actions: Replace / Remove */}
+                  {/* Actions: Replace / Remove / Delete */}
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       onClick={() => onOpenPhotoPicker(page.pageNumber, selectedSlot.slotId)}
@@ -155,11 +171,57 @@ export function StudioPropertiesPanel({
                     </button>
                     <button
                       onClick={() => onRemovePhotoFromSlot(page.pageNumber, selectedSlot.slotId)}
-                      className="cursor-pointer px-2.5 py-1.5 rounded-xs bg-[#FFFFFF] border border-[#D5CCC0] text-[#8F4832] text-[11px] font-medium hover:bg-[#FDF4F2] transition-colors flex items-center justify-center gap-1.5"
+                      className="cursor-pointer px-2.5 py-1.5 rounded-xs bg-[#FFFFFF] border border-[#D5CCC0] text-[#5C564E] text-[11px] font-medium hover:text-[#191816] transition-colors flex items-center justify-center gap-1.5"
+                      title="Empty this frame while keeping the photo in your library"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Empty Frame</span>
+                    </button>
+                  </div>
+
+                  {onDeletePhotoFromAlbum && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePhotoFromAlbum(assignedPhoto.id)}
+                      className="cursor-pointer w-full px-2.5 py-1.5 rounded-xs bg-[#FDF4F2] border border-[#E5B8AF] text-[#8F4832] text-[11px] font-semibold hover:bg-[#8F4832] hover:text-[#FBF9F5] transition-colors flex items-center justify-center gap-1.5"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Remove</span>
+                      <span>Delete Image From Album</span>
                     </button>
+                  )}
+
+                  {/* Frame Visual Style: Clean / Polaroid / Cutout Sticker */}
+                  <div className="pt-2 border-t border-[#E8E2D5]">
+                    <span className="flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider text-[#8F877E] mb-1.5">
+                      <Scissors className="w-3 h-3 text-[#8F4832]" />
+                      AI Frame & Sticker Cutout
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'clean', label: 'Clean' },
+                          { id: 'polaroid', label: 'Polaroid' },
+                          { id: 'sticker-cutout', label: 'Sticker' },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
+                              slotStyle: st.id,
+                            })
+                          }
+                          className={`cursor-pointer py-1 px-1.5 rounded-xs text-[10px] font-semibold border transition-colors ${
+                            (selectedSlot.slotStyle || 'clean') === st.id
+                              ? 'bg-[#191816] text-[#FBF9F5] border-[#191816]'
+                              : 'bg-[#FFFFFF] border-[#D5CCC0] text-[#5C564E] hover:border-[#8F4832]'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -511,14 +573,105 @@ export function StudioPropertiesPanel({
               </div>
             </div>
 
-            {/* Page Background Tint Override */}
+            {/* Page Background Mode & Photo */}
             <div className="space-y-3">
               <div className="flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-wider text-[#8F877E]">
                 <Palette className="w-3.5 h-3.5 text-[#8F4832]" />
-                <span>Page Background Tint</span>
+                <span>Full-Bleed Page Background</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5 bg-[#FAF8F5] border border-[#D5CCC0] p-0.5 rounded-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdatePageBackground(page.pageNumber, page.pageBackgroundOverride, {
+                      backgroundMode: 'blurred',
+                    })
+                  }
+                  className={`cursor-pointer py-1.5 px-2 text-[11px] font-semibold rounded-xs transition-colors ${
+                    (page.backgroundMode || 'blurred') === 'blurred'
+                      ? 'bg-[#191816] text-[#FBF9F5]'
+                      : 'text-[#5C564E] hover:text-[#191816]'
+                  }`}
+                >
+                  Blurred Ambient
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdatePageBackground(page.pageNumber, page.pageBackgroundOverride, {
+                      backgroundMode: 'full-bleed-hero',
+                    })
+                  }
+                  className={`cursor-pointer py-1.5 px-2 text-[11px] font-semibold rounded-xs transition-colors ${
+                    page.backgroundMode === 'full-bleed-hero'
+                      ? 'bg-[#191816] text-[#FBF9F5]'
+                      : 'text-[#5C564E] hover:text-[#191816]'
+                  }`}
+                >
+                  Full Sharp Image
+                </button>
+              </div>
+
+              {photos.length > 0 && (
+                <div>
+                  <label className="text-[11px] text-[#736B63] block mb-1">Background Source Photo</label>
+                  <select
+                    value={page.backgroundPhotoId || ''}
+                    onChange={(e) =>
+                      onUpdatePageBackground(page.pageNumber, page.pageBackgroundOverride, {
+                        backgroundPhotoId: e.target.value || null,
+                      })
+                    }
+                    className="w-full bg-[#FAF8F5] border border-[#D5CCC0] rounded-xs px-2 py-1.5 text-[11px] text-[#191816]"
+                  >
+                    <option value="">Auto (First photo on page)</option>
+                    {photos.slice(0, 120).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.fileName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <span className="flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider text-[#8F877E] mb-1.5">
+                  <Sparkles className="w-3 h-3 text-[#8F4832]" />
+                  Travel Doodle Stamp
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'none', label: 'None' },
+                      { id: 'sun', label: 'Sunburst' },
+                      { id: 'postmark', label: 'Postmark' },
+                      { id: 'compass', label: 'Compass' },
+                      { id: 'botanical', label: 'Botanical' },
+                      { id: 'tape', label: 'Tape' },
+                    ] as const
+                  ).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdatePageBackground(page.pageNumber, page.pageBackgroundOverride, {
+                          doodleAccent: d.id,
+                        })
+                      }
+                      className={`cursor-pointer py-1 px-2 rounded-xs text-[10px] font-semibold border transition-colors ${
+                        (page.doodleAccent || 'none') === d.id
+                          ? 'bg-[#191816] text-[#FBF9F5] border-[#191816]'
+                          : 'bg-[#FAF8F5] border-[#D5CCC0] text-[#5C564E] hover:border-[#8F4832]'
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 {[
                   { label: 'Theme Default', value: undefined, hex: theme.palette?.background || '#FBF9F5' },
                   { label: 'Studio White', value: '#FFFFFF', hex: '#FFFFFF' },

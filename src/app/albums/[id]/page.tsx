@@ -26,7 +26,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { AlbumProject, CuratedPhotoItem, TravelMood, PageSpread, EditorialPhotoRole, AlbumFormatId } from '@/core/types';
 import { getProject, saveProject, loadProjectFromIndexedDb } from '@/core/storage/projectStore';
-import { getOrCreatePhotoObjectUrl } from '@/core/storage/photoBlobStore';
+import { getOrCreatePhotoObjectUrl, deletePhotoBlob } from '@/core/storage/photoBlobStore';
 import { generateAlbumLayout } from '@/core/modules/collageLayoutEngine';
 import { executeSafeRegeneration } from '@/core/modules/studioEditor/safeRegeneration';
 import {
@@ -1015,6 +1015,40 @@ function AlbumWorkspaceContent() {
                 };
                 setProjectOverride(updatedProject);
                 saveProject(updatedProject);
+              }}
+              onDeletePhotoFromAlbum={(photoIdToDelete) => {
+                const remainingPhotos = project.photos.filter((p) => p.id !== photoIdToDelete);
+                const scrubPage = (pg: PageSpread['leftPage']) => ({
+                  ...pg,
+                  backgroundPhotoId:
+                    pg.backgroundPhotoId === photoIdToDelete ? undefined : pg.backgroundPhotoId,
+                  slots: pg.slots.map((sl) =>
+                    sl.assignedPhotoId === photoIdToDelete
+                      ? { ...sl, assignedPhotoId: undefined }
+                      : sl
+                  ),
+                });
+                const updatedSpreads = project.spreads.map((sp) => ({
+                  ...sp,
+                  leftPage: scrubPage(sp.leftPage),
+                  rightPage: scrubPage(sp.rightPage),
+                }));
+                const updatedProject: AlbumProject = {
+                  ...project,
+                  photos: remainingPhotos,
+                  spreads: updatedSpreads,
+                  cover: {
+                    ...project.cover,
+                    coverPhotoId:
+                      project.cover?.coverPhotoId === photoIdToDelete
+                        ? undefined
+                        : project.cover?.coverPhotoId,
+                  },
+                  updatedAt: new Date().toISOString(),
+                };
+                setProjectOverride(updatedProject);
+                saveProject(updatedProject);
+                void deletePhotoBlob(photoIdToDelete).catch(() => undefined);
               }}
             />
           )}

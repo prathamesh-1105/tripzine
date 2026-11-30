@@ -114,16 +114,61 @@ function describeTimeLabel(timeOfDay?: string): string | null {
   return timeOfDay.replace(/-/g, ' ');
 }
 
+function getThemeVoiceCadence(theme: DestinationTheme): {
+  prefix: string;
+  moodSuffix: string;
+} {
+  const id = (theme.id || '').toLowerCase();
+  const mood = (theme.mood || '').toLowerCase();
+  const cat = (theme.destinationCategory || '').toLowerCase();
+
+  if (id.includes('coastal') || cat.includes('coastal') || cat.includes('island')) {
+    return {
+      prefix: 'Sunlit Tide',
+      moodSuffix: 'Held in coastal salt air and horizon blue.',
+    };
+  }
+  if (id.includes('mountain') || cat.includes('mountain') || cat.includes('alpine')) {
+    return {
+      prefix: 'High Ridge',
+      moodSuffix: 'Framed in quiet alpine air and shifting mist.',
+    };
+  }
+  if (id.includes('heritage') || cat.includes('heritage') || mood.includes('warm')) {
+    return {
+      prefix: 'Chronicle',
+      moodSuffix: 'Carved in warm stone, craft, and golden stillness.',
+    };
+  }
+  if (id.includes('romantic') || mood.includes('romantic')) {
+    return {
+      prefix: 'Evening Note',
+      moodSuffix: 'Soft twilight lingers like an unhurried letter.',
+    };
+  }
+  if (id.includes('minimal') || mood.includes('minimal') || mood.includes('fine-art')) {
+    return {
+      prefix: 'Edition Plate',
+      moodSuffix: 'Balanced form, light, and quiet architectural poise.',
+    };
+  }
+  return {
+    prefix: theme.name || 'Travel Note',
+    moodSuffix: 'Held in light, texture, and living memory.',
+  };
+}
+
 /**
- * Composes scene-aware editorial text suited to the specific photos on a page.
+ * Composes scene-aware editorial text suited strictly to BOTH the page's photos AND theme.
  */
 export function composePageEditorialCopy(ctx: PageCopyContext): PageEditorialCopy {
   const { photosOnPage, destination, theme, pageNumber, totalPages } = ctx;
   const cleanDest = (destination || theme.destination || 'Voyage').trim();
+  const cadence = getThemeVoiceCadence(theme);
 
   if (!photosOnPage || photosOnPage.length === 0) {
     return {
-      pageTitle: cleanDest,
+      pageTitle: `${cadence.prefix} • ${cleanDest}`,
       narrativeQuote: theme.tagline || `A quiet chapter along ${cleanDest}.`,
     };
   }
@@ -143,7 +188,7 @@ export function composePageEditorialCopy(ctx: PageCopyContext): PageEditorialCop
 
   const hasFaces = photosOnPage.some((p) => p.scene?.facePresence || (p.scene?.detectedFacesCount ?? 0) > 0);
 
-  // Pick varied headline
+  // Pick varied, theme-harmonized headline
   const titlePool = SCENE_TITLES[primaryScene] || SCENE_TITLES['general-travel'];
   let pageTitle = titlePool[pageNumber % titlePool.length];
 
@@ -159,9 +204,11 @@ export function composePageEditorialCopy(ctx: PageCopyContext): PageEditorialCop
     if (tLabel) {
       pageTitle = `${cleanDest} • ${tLabel.replace(/\b\w/g, (c) => c.toUpperCase())}`;
     }
+  } else if (pageNumber % 3 === 2) {
+    pageTitle = `${cadence.prefix} — ${cleanDest}`;
   }
 
-  // Compose poetic reflection tailored to photos & arc
+  // Compose poetic reflection tailored strictly to page visuals + destination theme
   const scenePool = SCENE_REFLECTIONS[primaryScene] || SCENE_REFLECTIONS['general-travel'];
   const baseLine = scenePool[pageNumber % scenePool.length];
 
@@ -172,11 +219,13 @@ export function composePageEditorialCopy(ctx: PageCopyContext): PageEditorialCop
   if (hasFaces && primaryScene !== 'portrait' && primaryScene !== 'group') {
     narrativeQuote = `${baseLine} Familiar faces bring warmth to ${cleanDest}.`;
   } else if (timeLine && pageNumber % 2 === 0) {
-    narrativeQuote = timeLine;
+    narrativeQuote = `${timeLine} ${cadence.moodSuffix}`;
   } else if (pageNumber <= 2) {
     narrativeQuote = `Arriving in ${cleanDest} — ${baseLine.charAt(0).toLowerCase()}${baseLine.slice(1)}`;
   } else if (totalPages > 4 && pageNumber >= totalPages - 1) {
     narrativeQuote = `A lingering look back at ${cleanDest}: ${baseLine.charAt(0).toLowerCase()}${baseLine.slice(1)}`;
+  } else if (pageNumber % 4 === 3) {
+    narrativeQuote = `${baseLine} ${cadence.moodSuffix}`;
   }
 
   return {

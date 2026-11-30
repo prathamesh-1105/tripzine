@@ -3,7 +3,7 @@
  * Direct manipulation of spreads, pages, slot geometries, text elements, and reordering.
  */
 
-import { PageSpread, AlbumPage, LayoutSlot, SpreadLayoutType, DestinationTheme } from '../../types';
+import { PageSpread, AlbumPage, LayoutSlot, SpreadLayoutType, DestinationTheme, PageBackgroundMode, DoodleStyle } from '../../types';
 import { SlotGeometryUpdate, TextElementUpdate } from '../../types/studio';
 import { getLayoutBlueprint } from '../collageLayoutEngine/blueprints';
 import { clampPercent, clampFocalCoordinate, normalizeRotation } from './geometryHelpers';
@@ -79,6 +79,7 @@ export function updateSlotGeometry(
           borderRadius: updates.borderRadius !== undefined ? updates.borderRadius : slot.borderRadius,
           borderWidthPx: updates.borderWidthPx !== undefined ? updates.borderWidthPx : slot.borderWidthPx,
           borderColor: updates.borderColor !== undefined ? updates.borderColor : slot.borderColor,
+          slotStyle: updates.slotStyle || slot.slotStyle,
           caption: updates.caption !== undefined ? updates.caption : slot.caption,
           captionPlacement: updates.captionPlacement || slot.captionPlacement,
           captionAlignment: updates.captionAlignment || slot.captionAlignment,
@@ -140,7 +141,12 @@ export function updatePageText(
 export function updatePageBackground(
   spreads: PageSpread[],
   pageNumber: number,
-  bgOverride: string | undefined
+  bgOverride: string | undefined,
+  extra?: {
+    backgroundMode?: PageBackgroundMode;
+    backgroundPhotoId?: string | null;
+    doodleAccent?: DoodleStyle;
+  }
 ): PageSpread[] {
   return spreads.map((spread) => {
     const updatePage = (page: AlbumPage): AlbumPage => {
@@ -149,6 +155,14 @@ export function updatePageBackground(
       return {
         ...page,
         pageBackgroundOverride: bgOverride,
+        backgroundMode: extra?.backgroundMode ?? page.backgroundMode,
+        backgroundPhotoId:
+          extra?.backgroundPhotoId !== undefined
+            ? extra.backgroundPhotoId === null
+              ? undefined
+              : extra.backgroundPhotoId
+            : page.backgroundPhotoId,
+        doodleAccent: extra?.doodleAccent ?? page.doodleAccent,
         userCustomized: true,
       };
     };

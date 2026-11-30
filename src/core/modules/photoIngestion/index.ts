@@ -39,8 +39,8 @@ export interface IngestionResult {
   similarPhotosCount: number;
 }
 
-export const MAX_ALBUM_PHOTOS = 10000;
-export const MAX_UPLOAD_BATCH_FILES = 10000;
+export const MAX_ALBUM_PHOTOS = 30000;
+export const MAX_UPLOAD_BATCH_FILES = 30000;
 
 const SUPPORTED_MIME_TYPES = new Set([
   'image/jpeg',

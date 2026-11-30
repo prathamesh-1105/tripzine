@@ -3,7 +3,7 @@
  * Domain model for direct-manipulation layout studio, geometry updates, and history tracking.
  */
 
-import { PageSpread, FocalPosition, ImageFitMode, CaptionPlacement, SpreadLayoutType } from './layout';
+import { PageSpread, FocalPosition, ImageFitMode, CaptionPlacement, SpreadLayoutType, SlotVisualStyle } from './layout';
 
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -32,6 +32,7 @@ export interface SlotGeometryUpdate {
   borderRadius?: string;
   borderWidthPx?: number;
   borderColor?: string;
+  slotStyle?: SlotVisualStyle;
   caption?: string;
   captionPlacement?: CaptionPlacement;
   captionAlignment?: 'left' | 'center' | 'right';

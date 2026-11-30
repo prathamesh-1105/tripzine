@@ -212,9 +212,30 @@ export function runComprehensiveDuplicateAnalysis(
     return exactCount <= 1;
   });
 
-  // Pre-parse 64-bit hashes once so 10,000-photo comparison completes in milliseconds
+  // Pre-parse 64-bit hashes once; use 8-byte band LSH indexing for huge (>2500) batches up to 30,000+ photos
   const parsedHashPairs = evaluatedForVisual.map((p) => parseBitStringPair(p.perceptualHash?.bitString));
   const clusteredIds = new Set<string>();
+  const useBandIndex = evaluatedForVisual.length > 2500;
+  const bandBuckets: Array<Map<number, number[]>> = useBandIndex
+    ? Array.from({ length: 8 }, () => new Map<number, number[]>())
+    : [];
+
+  if (useBandIndex) {
+    for (let i = 0; i < evaluatedForVisual.length; i++) {
+      const pair = parsedHashPairs[i];
+      if (!pair) continue;
+      for (let b = 0; b < 4; b++) {
+        const byteHi = (pair.hi >>> (b * 8)) & 0xff;
+        const byteLo = (pair.lo >>> (b * 8)) & 0xff;
+        const arrHi = bandBuckets[b].get(byteHi);
+        if (arrHi) arrHi.push(i);
+        else bandBuckets[b].set(byteHi, [i]);
+        const arrLo = bandBuckets[b + 4].get(byteLo);
+        if (arrLo) arrLo.push(i);
+        else bandBuckets[b + 4].set(byteLo, [i]);
+      }
+    }
+  }
 
   for (let i = 0; i < evaluatedForVisual.length; i++) {
     const photoA = evaluatedForVisual[i];
@@ -225,9 +246,36 @@ export function runComprehensiveDuplicateAnalysis(
     const pairA = parsedHashPairs[i];
     const strA = photoA.perceptualHash!.bitString;
 
-    for (let j = i + 1; j < evaluatedForVisual.length; j++) {
+    let candidateIndices: number[] | null = null;
+    if (useBandIndex && pairA) {
+      const seenIdx = new Set<number>();
+      for (let b = 0; b < 4; b++) {
+        const hArr = bandBuckets[b].get((pairA.hi >>> (b * 8)) & 0xff);
+        if (hArr) {
+          for (let k = 0; k < hArr.length; k++) {
+            const idx = hArr[k];
+            if (idx > i && !seenIdx.has(idx)) seenIdx.add(idx);
+          }
+        }
+        const lArr = bandBuckets[b + 4].get((pairA.lo >>> (b * 8)) & 0xff);
+        if (lArr) {
+          for (let k = 0; k < lArr.length; k++) {
+            const idx = lArr[k];
+            if (idx > i && !seenIdx.has(idx)) seenIdx.add(idx);
+          }
+        }
+      }
+      // Also check immediate sequence window for sequential camera bursts
+      const maxWin = Math.min(evaluatedForVisual.length - 1, i + 24);
+      for (let idx = i + 1; idx <= maxWin; idx++) seenIdx.add(idx);
+      candidateIndices = Array.from(seenIdx);
+    }
+
+    const totalChecks = candidateIndices ? candidateIndices.length : evaluatedForVisual.length - (i + 1);
+    for (let c = 0; c < totalChecks; c++) {
+      const j = candidateIndices ? candidateIndices[c] : i + 1 + c;
       const photoB = evaluatedForVisual[j];
-      if (clusteredIds.has(photoB.id)) continue;
+      if (!photoB || clusteredIds.has(photoB.id)) continue;
 
       try {
         const distance = fastBitHammingDistance(

@@ -59,12 +59,14 @@ export function executeSafeRegeneration(
     for (const spread of currentSpreads) {
       if (spread.leftPage.userCustomized) {
         customizedPagesMap.set(spread.leftPage.pageNumber, spread.leftPage);
+        if (spread.leftPage.backgroundPhotoId) lockedPhotoIds.add(spread.leftPage.backgroundPhotoId);
         for (const s of spread.leftPage.slots) {
           if (s.assignedPhotoId) lockedPhotoIds.add(s.assignedPhotoId);
         }
       }
       if (spread.rightPage.userCustomized) {
         customizedPagesMap.set(spread.rightPage.pageNumber, spread.rightPage);
+        if (spread.rightPage.backgroundPhotoId) lockedPhotoIds.add(spread.rightPage.backgroundPhotoId);
         for (const s of spread.rightPage.slots) {
           if (s.assignedPhotoId) lockedPhotoIds.add(s.assignedPhotoId);
         }

@@ -7,6 +7,7 @@ import {
   AlbumLayoutGenerationOptions,
   LayoutSlot,
   AlbumFormatSpecification,
+  DoodleStyle,
 } from '../../types';
 import { getLayoutBlueprint } from './blueprints';
 import {
@@ -123,12 +124,30 @@ export function createEditorialPage(
 
   const folioText = `FOLIO ${String(pageNumber).padStart(2, '0')} — ${destination.toUpperCase()}`;
 
+  // Pick a fitting subtle aesthetic doodle motif aligned with the theme
+  const themeDoodles: DoodleStyle[] =
+    theme.destinationCategory === 'coastal' || theme.destinationCategory === 'tropical'
+      ? ['sun', 'compass', 'tape', 'postmark']
+      : theme.destinationCategory === 'mountain' ||
+          theme.destinationCategory === 'countryside' ||
+          theme.destinationCategory === 'arctic-glacial'
+      ? ['botanical', 'compass', 'tape', 'none']
+      : ['postmark', 'tape', 'sun', 'botanical'];
+
+  const doodleAccent: DoodleStyle =
+    blueprint.slotCount >= 3 || slots.some((s) => s.slotStyle === 'sticker-cutout')
+      ? themeDoodles[pageNumber % themeDoodles.length]
+      : 'none';
+
   const page: AlbumPage = {
     pageNumber,
     isLeftSpread,
     layoutType,
     slots,
     folioText,
+    backgroundMode: 'blurred',
+    ...(pageAssignedPhotos[0]?.id ? { backgroundPhotoId: pageAssignedPhotos[0].id } : {}),
+    doodleAccent,
     safeMargins,
     bleedMarginPercent,
   };
@@ -196,7 +215,7 @@ export function generateAlbumLayout(
     includeChapterDividers: options.includeChapterDividers ?? true,
   });
 
-  // Helper to upgrade accent slots into die-cut subject stickers where fitting
+  // Helper to upgrade accent slots into die-cut background-removed subject stickers
   const applyAccentSticker = (page: AlbumPage) => {
     if (page.slots.length >= 3 && (page.layoutType === 'feature-plus-two' || page.layoutType === 'scrapbook-composition')) {
       const lastSlot = page.slots[page.slots.length - 1];
@@ -207,12 +226,98 @@ export function generateAlbumLayout(
       if (
         lastSlot &&
         photo &&
-        (st === 'portrait' || st === 'food-dining' || st === 'macro-detail' || st === 'urban-architecture' || photo.scene?.facePresence)
+        (st === 'portrait' ||
+          st === 'food-dining' ||
+          st === 'macro-detail' ||
+          st === 'urban-architecture' ||
+          st === 'cultural-landmark' ||
+          photo.scene?.facePresence)
       ) {
         lastSlot.slotStyle = 'sticker-cutout';
-        lastSlot.rotationDeg = -2.5;
+        lastSlot.rotationDeg = page.isLeftSpread ? -2.5 : 2.5;
       }
     }
+  };
+
+  // Helper to compose an unblurred complete full-bleed hero page with optional overlay sticker/inset
+  const tryCreateSharpFullBleedHeroPage = (
+    pageNumber: number,
+    isLeftSpread: boolean,
+    totalPlanned: number
+  ): AlbumPage | null => {
+    const heroIdx = activePool.findIndex((c) => !usedPhotoIds.has(c.photo.id) && c.heroScore >= 72);
+    if (heroIdx === -1) return null;
+    const heroCandidate = activePool[heroIdx];
+    usedPhotoIds.add(heroCandidate.photo.id);
+
+    const safeMargins = calculateSafeMargins(theme, isLeftSpread);
+    const accentSlotPhoto = selectBestPhotoForSlot(
+      activePool,
+      {
+        slotId: `p${pageNumber}-overlay`,
+        xPercent: isLeftSpread ? 58 : 6,
+        yPercent: 56,
+        widthPercent: 34,
+        heightPercent: 33,
+        targetAspectRatio: 'square',
+      },
+      usedPhotoIds,
+      { pageAnchorPhotos: [heroCandidate.photo] }
+    );
+
+    const overlaySlots: LayoutSlot[] = [];
+    const pagePhotos = [heroCandidate.photo];
+    if (accentSlotPhoto) {
+      usedPhotoIds.add(accentSlotPhoto.id);
+      pagePhotos.push(accentSlotPhoto);
+      const useStickerOverlay =
+        accentSlotPhoto.scene?.facePresence ||
+        accentSlotPhoto.scene?.sceneType === 'portrait' ||
+        accentSlotPhoto.scene?.sceneType === 'food-dining' ||
+        accentSlotPhoto.scene?.sceneType === 'macro-detail' ||
+        pageNumber % 2 === 0;
+
+      overlaySlots.push({
+        slotId: `p${pageNumber}-s1-hero-overlay`,
+        xPercent: isLeftSpread ? 59 : 6,
+        yPercent: 55,
+        widthPercent: 34,
+        heightPercent: 33,
+        targetAspectRatio: 'square',
+        assignedPhotoId: accentSlotPhoto.id,
+        fitMode: 'cover',
+        focalPosition: accentSlotPhoto.scene?.focalPoint || { x: 0.5, y: 0.5 },
+        rotationDeg: isLeftSpread ? 2.2 : -2.2,
+        borderRadius: useStickerOverlay ? '0px' : '4px',
+        borderWidthPx: 0,
+        zIndex: 4,
+        slotStyle: useStickerOverlay ? 'sticker-cutout' : 'polaroid',
+        captionPlacement: 'none',
+      });
+    }
+
+    const aiCopy = composePageEditorialCopy({
+      photosOnPage: pagePhotos,
+      destination,
+      theme,
+      pageNumber,
+      totalPages: totalPlanned,
+    });
+
+    return {
+      pageNumber,
+      isLeftSpread,
+      layoutType: 'hero-full-bleed',
+      slots: overlaySlots,
+      folioText: `FOLIO ${String(pageNumber).padStart(2, '0')} — ${destination.toUpperCase()}`,
+      pageTitle: aiCopy.pageTitle,
+      narrativeQuote: aiCopy.narrativeQuote,
+      backgroundMode: 'full-bleed-hero',
+      backgroundPhotoId: heroCandidate.photo.id,
+      doodleAccent: pageNumber % 2 === 0 ? 'postmark' : 'sun',
+      safeMargins,
+      bleedMarginPercent: 1.5,
+    };
   };
 
   // Maintain compact active pool for O(N) layout performance even with 10,000 photos
@@ -295,16 +400,26 @@ export function generateAlbumLayout(
     }
 
     const totalPlannedPages = Math.max(plans.length * 2, Math.ceil(candidates.length * 0.7));
-    const leftPage = createEditorialPage(
-      pageNumLeft,
-      true,
-      plan.leftLayout,
-      destination,
-      theme,
-      activePool,
-      usedPhotoIds,
-      totalPlannedPages
-    );
+    const useFullBleedHeroLeft =
+      candidates.length >= 6 &&
+      !plan.isOpeningSpread &&
+      !plan.isEndingSpread &&
+      plan.spreadIndex % 3 === 2;
+
+    const leftPage =
+      (useFullBleedHeroLeft
+        ? tryCreateSharpFullBleedHeroPage(pageNumLeft, true, totalPlannedPages)
+        : null) ||
+      createEditorialPage(
+        pageNumLeft,
+        true,
+        plan.leftLayout,
+        destination,
+        theme,
+        activePool,
+        usedPhotoIds,
+        totalPlannedPages
+      );
 
     const rightPage = createEditorialPage(
       pageNumRight,
@@ -417,16 +532,20 @@ export function generateAlbumLayout(
         rightLayout = 'photo-mosaic';
       }
 
-      const leftPage = createEditorialPage(
-        pageNumLeft,
-        true,
-        leftLayout,
-        destination,
-        theme,
-        activePool,
-        usedPhotoIds,
-        estimatedTotalPages
-      );
+      const leftPage =
+        (extraIdx % 3 === 1 && remaining.length >= 4
+          ? tryCreateSharpFullBleedHeroPage(pageNumLeft, true, estimatedTotalPages)
+          : null) ||
+        createEditorialPage(
+          pageNumLeft,
+          true,
+          leftLayout,
+          destination,
+          theme,
+          activePool,
+          usedPhotoIds,
+          estimatedTotalPages
+        );
       const rightPage = createEditorialPage(
         pageNumRight,
         false,
@@ -474,6 +593,8 @@ export function getPhotoPlacementCoverage(
   const placedSet = new Set<string>();
 
   for (const s of spreads) {
+    if (s.leftPage?.backgroundPhotoId) placedSet.add(s.leftPage.backgroundPhotoId);
+    if (s.rightPage?.backgroundPhotoId) placedSet.add(s.rightPage.backgroundPhotoId);
     for (const sl of s.leftPage?.slots || []) {
       if (sl.assignedPhotoId) placedSet.add(sl.assignedPhotoId);
     }

@@ -10,6 +10,8 @@ import {
   SpreadLayoutType,
   LayoutDensity,
   LayoutSequencingMode,
+  PageBackgroundMode,
+  DoodleStyle,
 } from '@/core/types';
 import {
   StudioSelection,
@@ -87,6 +89,7 @@ interface EditorialStudioWorkspaceProps {
   onUpdateTheme?: (updatedTheme: DestinationTheme) => void;
   onChangeFormatId?: (formatId: AlbumFormatId) => void;
   onUpdateCoverPhotoId?: (coverPhotoId: string | undefined, addedPhoto?: CuratedPhotoItem) => void;
+  onDeletePhotoFromAlbum?: (photoId: string) => void;
 }
 
 export function EditorialStudioWorkspace({
@@ -103,6 +106,7 @@ export function EditorialStudioWorkspace({
   onUpdateTheme,
   onChangeFormatId,
   onUpdateCoverPhotoId,
+  onDeletePhotoFromAlbum,
 }: EditorialStudioWorkspaceProps) {
   // History state machine for unlimited undo/redo
   const [history, setHistory] = useState(() => initHistory(spreads));
@@ -278,9 +282,24 @@ export function EditorialStudioWorkspace({
     commitSpreads(updated);
   };
 
-  const handleUpdatePageBackground = (pageNumber: number, bgOverride: string | undefined) => {
-    const updated = updatePageBackground(currentSpreads, pageNumber, bgOverride);
+  const handleUpdatePageBackground = (
+    pageNumber: number,
+    bgOverride: string | undefined,
+    extra?: {
+      backgroundMode?: PageBackgroundMode;
+      backgroundPhotoId?: string | null;
+      doodleAccent?: DoodleStyle;
+    }
+  ) => {
+    const updated = updatePageBackground(currentSpreads, pageNumber, bgOverride, extra);
     commitSpreads(updated);
+  };
+
+  const handleDeletePhotoFromStudio = (photoId: string) => {
+    setSelection(null);
+    if (onDeletePhotoFromAlbum) {
+      onDeletePhotoFromAlbum(photoId);
+    }
   };
 
   const handleSwitchPageLayout = (pageNumber: number, newLayout: SpreadLayoutType) => {
@@ -498,6 +517,8 @@ export function EditorialStudioWorkspace({
                     onOpenPhotoPicker={(pageNumber, slotId) =>
                       setPhotoPickerTarget({ pageNumber, slotId })
                     }
+                    onRemovePhotoFromSlot={handleRemovePhotoFromSlot}
+                    onDeletePhotoFromAlbum={onDeletePhotoFromAlbum ? handleDeletePhotoFromStudio : undefined}
                   />
                 )}
 
@@ -518,6 +539,8 @@ export function EditorialStudioWorkspace({
                     onOpenPhotoPicker={(pageNumber, slotId) =>
                       setPhotoPickerTarget({ pageNumber, slotId })
                     }
+                    onRemovePhotoFromSlot={handleRemovePhotoFromSlot}
+                    onDeletePhotoFromAlbum={onDeletePhotoFromAlbum ? handleDeletePhotoFromStudio : undefined}
                   />
                 )}
               </div>
@@ -530,6 +553,7 @@ export function EditorialStudioWorkspace({
           selection={selection}
           page={inspectedPage}
           photoMap={photoMap}
+          photos={photos}
           theme={theme}
           onCloseSelection={() => setSelection(null)}
           onUpdateSlotGeometry={handleUpdateSlotGeometry}
@@ -538,6 +562,7 @@ export function EditorialStudioWorkspace({
           onSwitchPageLayout={handleSwitchPageLayout}
           onOpenPhotoPicker={(pageNumber, slotId) => setPhotoPickerTarget({ pageNumber, slotId })}
           onRemovePhotoFromSlot={handleRemovePhotoFromSlot}
+          onDeletePhotoFromAlbum={onDeletePhotoFromAlbum ? handleDeletePhotoFromStudio : undefined}
           onDuplicateSpread={handleDuplicateSpread}
           onDeleteSpread={handleDeleteSpread}
           onAddSpread={handleAddSpread}
