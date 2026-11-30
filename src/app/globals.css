@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: var(--font-cormorant), "Playfair Display", Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  
+  --color-linen: #FBF9F5;
+  --color-linen-subtle: #F5F1EB;
+  --color-sand: #EFE9E0;
+  --color-deckle: #E5DDD0;
+  --color-charcoal: #191816;
+  --color-ink: #252320;
+  --color-stone: #5C564E;
+  --color-dust: #8F877E;
+  --color-terracotta: #8F4832;
+  --color-ocean: #2B5B75;
+  --color-pine: #2E4C38;
+  --color-gold: #B68D40;
+}
+
+:root {
+  --background: #FBF9F5;
+  --foreground: #191816;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Editorial typography utilities */
+.font-editorial-serif {
+  font-family: var(--font-serif);
+}
+
+.font-editorial-sans {
+  font-family: var(--font-sans);
+}
+
+/* Archival paper texture simulation */
+.bg-archival-paper {
+  background-color: #FBF9F5;
+  background-image: radial-gradient(#E8E1D5 0.75px, transparent 0.75px);
+  background-size: 24px 24px;
+}
+
+/* Subtle hairline divider */
+.border-deckle {
+  border-color: #E8E1D5;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F5F1EB;
+}
+::-webkit-scrollbar-thumb {
+  background: #D8D0C3;
+  border-radius: 3px;
+}
