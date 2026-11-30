@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import { RotateCcw, RotateCw, Trash2, Scissors, ArrowRightLeft, X } from 'lucide-react';
 import {
   PageSpread,
   CuratedPhotoItem,
@@ -404,7 +405,7 @@ export function EditorialStudioWorkspace({
     setCurrentSpreadIndex(0);
   };
 
-  // Active inspected page
+  // Active inspected page & selected slot
   const inspectedPage = useMemo(() => {
     if (!activeSpread) return null;
     if (selection?.type === 'slot') {
@@ -419,6 +420,15 @@ export function EditorialStudioWorkspace({
     }
     return activeSpread.leftPage;
   }, [activeSpread, selection]);
+
+  const activeSelectedSlot = useMemo(() => {
+    if (selection?.type !== 'slot' || !inspectedPage) return null;
+    return inspectedPage.slots.find((s) => s.slotId === selection.slotId) || null;
+  }, [selection, inspectedPage]);
+
+  const activeSelectedPhoto = activeSelectedSlot?.assignedPhotoId
+    ? photoMap.get(activeSelectedSlot.assignedPhotoId) || null
+    : null;
 
   if (!activeSpread) return null;
 
@@ -476,6 +486,136 @@ export function EditorialStudioWorkspace({
           )}
         </div>
       )}
+
+      {/* Docked Quick Photo Edit Bar (Easy 1-Click Rotate, Sticker & Delete) */}
+      <div className="bg-[#FFFFFF] border border-[#E8E2D5] rounded-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-2xs">
+        {activeSelectedSlot && inspectedPage ? (
+          <>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="px-2 py-0.5 rounded-xs bg-[#F4EFEA] text-[#8F4832] font-semibold uppercase tracking-wider text-[10px]">
+                Selected Photo
+              </span>
+              <span className="font-mono text-[11px] font-semibold text-[#191816] truncate max-w-[180px]">
+                {activeSelectedPhoto?.fileName || 'Empty Frame'}
+              </span>
+              <span className="text-[11px] font-mono text-[#736B63]">
+                ({activeSelectedSlot.rotationDeg || 0}°)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeSelectedPhoto && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateSlotGeometry(inspectedPage.pageNumber, activeSelectedSlot.slotId, {
+                        rotationDeg: (activeSelectedSlot.rotationDeg || 0) - 90,
+                      })
+                    }
+                    className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xs bg-[#FAF8F5] border border-[#D5CCC0] hover:border-[#191816] font-semibold text-[#191816]"
+                    title="Rotate 90° Counter-Clockwise"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>-90°</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateSlotGeometry(inspectedPage.pageNumber, activeSelectedSlot.slotId, {
+                        rotationDeg: (activeSelectedSlot.rotationDeg || 0) + 90,
+                      })
+                    }
+                    className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xs bg-[#FAF8F5] border border-[#D5CCC0] hover:border-[#191816] font-semibold text-[#191816]"
+                    title="Rotate 90° Clockwise"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>+90°</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateSlotGeometry(inspectedPage.pageNumber, activeSelectedSlot.slotId, {
+                        rotationDeg: 0,
+                      })
+                    }
+                    className="cursor-pointer px-2 py-1.5 rounded-xs bg-[#FAF8F5] border border-[#D5CCC0] hover:border-[#191816] text-[11px] text-[#5C564E]"
+                    title="Reset Rotation to 0°"
+                  >
+                    0°
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdateSlotGeometry(inspectedPage.pageNumber, activeSelectedSlot.slotId, {
+                        slotStyle:
+                          activeSelectedSlot.slotStyle === 'sticker-cutout' ? 'clean' : 'sticker-cutout',
+                      })
+                    }
+                    className={`cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xs border font-semibold transition-colors ${
+                      activeSelectedSlot.slotStyle === 'sticker-cutout'
+                        ? 'bg-[#191816] border-[#191816] text-[#FBF9F5]'
+                        : 'bg-[#FAF8F5] border-[#D5CCC0] text-[#191816] hover:border-[#8F4832]'
+                    }`}
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Sticker</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setPhotoPickerTarget({
+                    pageNumber: inspectedPage.pageNumber,
+                    slotId: activeSelectedSlot.slotId,
+                  })
+                }
+                className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xs bg-[#FAF8F5] border border-[#D5CCC0] hover:border-[#191816] font-semibold text-[#191816]"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>Swap</span>
+              </button>
+
+              {activeSelectedPhoto && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleRemovePhotoFromSlot(inspectedPage.pageNumber, activeSelectedSlot.slotId)
+                  }
+                  className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xs bg-[#FFFFFF] border border-[#D5CCC0] hover:border-[#191816] text-[#5C564E] font-medium"
+                  title="Empty frame without deleting from library"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Empty</span>
+                </button>
+              )}
+
+              {activeSelectedPhoto && onDeletePhotoFromAlbum && (
+                <button
+                  type="button"
+                  onClick={() => handleDeletePhotoFromStudio(activeSelectedPhoto.id)}
+                  className="cursor-pointer inline-flex items-center gap-1 px-3 py-1.5 rounded-xs bg-[#B93822] hover:bg-[#992916] text-[#FFFFFF] font-semibold transition-colors"
+                  title="Delete image permanently from album"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Photo</span>
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between w-full gap-2 text-[#5C564E]">
+            <span>
+              Click any photo on the spread below to <strong className="text-[#191816]">Rotate (-90° / +90°)</strong>, turn into a <strong className="text-[#191816]">Sticker</strong>, or <strong className="text-[#8F4832]">Delete</strong> it.
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* 2. Main Studio Canvas & Contextual Inspector Area */}
       <div className="flex flex-col lg:flex-row gap-4 min-h-[640px]">

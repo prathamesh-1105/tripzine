@@ -93,6 +93,7 @@ export async function renderCoverCroppedJpeg(
     darkScrimAlpha?: number;
     edgeFeather?: EdgeFeatherStyle;
     panoramicHalf?: 'left' | 'right';
+    rotationDeg?: number;
   } = {}
 ): Promise<Uint8Array> {
   if (typeof document === 'undefined') return rawBytes;
@@ -155,7 +156,19 @@ export async function renderCoverCroppedJpeg(
       sx = sx + cropW;
     }
 
-    ctx.drawImage(loaded.source, sx, sy, cropW, cropH, 0, 0, outW, outH);
+    const rotDeg = options.rotationDeg || 0;
+    if (Math.abs(rotDeg) > 0.01) {
+      ctx.save();
+      ctx.translate(outW / 2, outH / 2);
+      ctx.rotate((rotDeg * Math.PI) / 180);
+      const isQuarterTurn = Math.abs(Math.abs(rotDeg) - 90) < 1 || Math.abs(Math.abs(rotDeg) - 270) < 1;
+      const drawW = isQuarterTurn ? outH : outW;
+      const drawH = isQuarterTurn ? outW : outH;
+      ctx.drawImage(loaded.source, sx, sy, cropW, cropH, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    } else {
+      ctx.drawImage(loaded.source, sx, sy, cropW, cropH, 0, 0, outW, outH);
+    }
 
     if (options.darkScrimAlpha && options.darkScrimAlpha > 0) {
       ctx.fillStyle = `rgba(18, 17, 15, ${options.darkScrimAlpha})`;

@@ -9,6 +9,7 @@ import {
   Trash2,
   ArrowRightLeft,
   RotateCw,
+  RotateCcw,
   LayoutTemplate,
   Layers,
   Palette,
@@ -190,6 +191,71 @@ export function StudioPropertiesPanel({
                     </button>
                   )}
 
+                  {/* Quick Rotate Right Next to Delete & Replace */}
+                  <div className="pt-2 border-t border-[#E8E2D5] space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-[#8F877E]">
+                      <span className="flex items-center gap-1">
+                        <RotateCw className="w-3 h-3 text-[#8F4832]" />
+                        Quick Rotate
+                      </span>
+                      <span className="font-mono text-[#191816]">{selectedSlot.rotationDeg || 0}°</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
+                            rotationDeg: (selectedSlot.rotationDeg || 0) - 90,
+                          })
+                        }
+                        className="cursor-pointer py-1 rounded-xs font-mono text-[10px] font-semibold bg-[#FFFFFF] border border-[#D5CCC0] hover:border-[#191816] text-[#191816] flex items-center justify-center gap-0.5"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" /> 90°
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
+                            rotationDeg: (selectedSlot.rotationDeg || 0) + 90,
+                          })
+                        }
+                        className="cursor-pointer py-1 rounded-xs font-mono text-[10px] font-semibold bg-[#FFFFFF] border border-[#D5CCC0] hover:border-[#191816] text-[#191816] flex items-center justify-center gap-0.5"
+                      >
+                        <RotateCw className="w-2.5 h-2.5" /> 90°
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
+                            rotationDeg: 180,
+                          })
+                        }
+                        className={`cursor-pointer py-1 rounded-xs font-mono text-[10px] font-semibold border ${
+                          (selectedSlot.rotationDeg || 0) === 180
+                            ? 'bg-[#191816] text-[#FBF9F5] border-[#191816]'
+                            : 'bg-[#FFFFFF] border-[#D5CCC0] text-[#5C564E] hover:border-[#191816]'
+                        }`}
+                      >
+                        180°
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
+                            rotationDeg: 0,
+                          })
+                        }
+                        className={`cursor-pointer py-1 rounded-xs font-mono text-[10px] font-semibold border ${
+                          (selectedSlot.rotationDeg || 0) === 0
+                            ? 'bg-[#191816] text-[#FBF9F5] border-[#191816]'
+                            : 'bg-[#FFFFFF] border-[#D5CCC0] text-[#5C564E] hover:border-[#191816]'
+                        }`}
+                      >
+                        0°
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Frame Visual Style: Clean / Polaroid / Cutout Sticker */}
                   <div className="pt-2 border-t border-[#E8E2D5]">
                     <span className="flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider text-[#8F877E] mb-1.5">
@@ -339,39 +405,6 @@ export function StudioPropertiesPanel({
                     );
                   })}
                 </div>
-              </div>
-            </div>
-
-            {/* Rotation & Angle */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-[10px] uppercase font-bold tracking-wider text-[#8F877E]">
-                <div className="flex items-center gap-1.5">
-                  <RotateCw className="w-3.5 h-3.5 text-[#8F4832]" />
-                  <span>Rotation</span>
-                </div>
-                <span className="font-mono font-semibold text-[#191816]">
-                  {selectedSlot.rotationDeg || 0}°
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-1.5">
-                {[0, 90, 180, 270].map((deg) => (
-                  <button
-                    key={deg}
-                    onClick={() =>
-                      onUpdateSlotGeometry(page.pageNumber, selectedSlot.slotId, {
-                        rotationDeg: deg,
-                      })
-                    }
-                    className={`cursor-pointer py-1 rounded-xs font-mono text-[11px] border transition-colors ${
-                      (selectedSlot.rotationDeg || 0) === deg
-                        ? 'bg-[#191816] text-[#FBF9F5] border-[#191816]'
-                        : 'bg-[#FAF8F5] border-[#D5CCC0] text-[#5C564E] hover:text-[#191816]'
-                    }`}
-                  >
-                    {deg}°
-                  </button>
-                ))}
               </div>
             </div>
 

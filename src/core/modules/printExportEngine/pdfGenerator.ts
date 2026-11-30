@@ -552,6 +552,7 @@ export async function generateAlbumPdf({
                 focalY: slot.focalPosition?.y ?? 0.5,
                 zoom: slot.zoomLevel || 1.0,
                 panoramicHalf: slot.panoramicHalf,
+                rotationDeg: slot.rotationDeg,
               }
             );
             const embedded = await embedImageSafely(doc, fittedBytes);

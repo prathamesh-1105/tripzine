@@ -8,6 +8,8 @@ import {
   Trash2,
   Scissors,
   X,
+  RotateCw,
+  RotateCcw,
 } from 'lucide-react';
 import { AlbumPage, LayoutSlot, CuratedPhotoItem, DestinationTheme, DoodleStyle } from '@/core/types';
 import { AlbumFormatSpecification } from '@/core/types/export';
@@ -446,6 +448,8 @@ export function InteractivePageCanvas({
                 }`}
                 style={{
                   borderRadius: slot.borderRadius || (slot.widthPercent < 98 && slot.slotStyle !== 'sticker-cutout' ? '2px' : '0px'),
+                  transform: slot.slotStyle === 'polaroid' && rotation ? `rotate(${rotation}deg)` : undefined,
+                  transition: isCurrentlyInteracting ? 'none' : 'transform 0.15s ease-out',
                 }}
               >
                 {photo ? (
@@ -585,30 +589,57 @@ export function InteractivePageCanvas({
                     className="cursor-ew-resize absolute top-1/2 -translate-y-1/2 -left-1.5 w-3 h-3 bg-[#FFFFFF] border-2 border-[#191816] rounded-xs shadow-xs z-50"
                   />
 
-                  {/* Floating Studio Quick Actions on Selected Frame */}
+                  {/* In-Frame Floating Quick Actions (Always inside bounds, never clipped) */}
                   <div
                     onPointerDown={(e) => e.stopPropagation()}
-                    className="absolute -top-7 right-0 flex items-center gap-1 bg-[#191816]/95 text-[#FBF9F5] px-1.5 py-0.5 rounded-xs shadow-md z-50"
+                    className="absolute top-1.5 right-1.5 flex items-center gap-1 bg-[#191816]/95 text-[#FBF9F5] px-1.5 py-1 rounded-sm shadow-lg z-50 border border-white/15"
                   >
                     {photo && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onUpdateSlotGeometry(page.pageNumber, slot.slotId, {
-                            slotStyle: slot.slotStyle === 'sticker-cutout' ? 'clean' : 'sticker-cutout',
-                          });
-                        }}
-                        className={`cursor-pointer p-1 rounded-xs transition-colors flex items-center gap-0.5 text-[9px] font-semibold ${
-                          slot.slotStyle === 'sticker-cutout'
-                            ? 'bg-[#8F4832] text-white'
-                            : 'hover:bg-white/15'
-                        }`}
-                        title="Toggle Background-Removed Cutout Sticker"
-                      >
-                        <Scissors className="w-2.5 h-2.5" />
-                        <span>{slot.slotStyle === 'sticker-cutout' ? 'Sticker ON' : 'Sticker'}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateSlotGeometry(page.pageNumber, slot.slotId, {
+                              rotationDeg: (slot.rotationDeg || 0) - 90,
+                            });
+                          }}
+                          className="cursor-pointer p-1 rounded-xs hover:bg-white/15"
+                          title="Rotate 90° Left"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateSlotGeometry(page.pageNumber, slot.slotId, {
+                              rotationDeg: (slot.rotationDeg || 0) + 90,
+                            });
+                          }}
+                          className="cursor-pointer p-1 rounded-xs hover:bg-white/15"
+                          title="Rotate 90° Right"
+                        >
+                          <RotateCw className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateSlotGeometry(page.pageNumber, slot.slotId, {
+                              slotStyle: slot.slotStyle === 'sticker-cutout' ? 'clean' : 'sticker-cutout',
+                            });
+                          }}
+                          className={`cursor-pointer p-1 rounded-xs transition-colors flex items-center gap-0.5 text-[10px] font-semibold ${
+                            slot.slotStyle === 'sticker-cutout'
+                              ? 'bg-[#8F4832] text-white'
+                              : 'hover:bg-white/15'
+                          }`}
+                          title="Toggle Background-Removed Cutout Sticker"
+                        >
+                          <Scissors className="w-3 h-3" />
+                        </button>
+                      </>
                     )}
 
                     {photo && onRemovePhotoFromSlot && (
@@ -619,7 +650,7 @@ export function InteractivePageCanvas({
                           onRemovePhotoFromSlot(page.pageNumber, slot.slotId);
                         }}
                         className="cursor-pointer p-1 rounded-xs hover:bg-white/15 text-[#EAE0D5]"
-                        title="Remove photo from this frame"
+                        title="Empty this frame (keep photo in library)"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -632,7 +663,7 @@ export function InteractivePageCanvas({
                           e.stopPropagation();
                           onDeletePhotoFromAlbum(photo.id);
                         }}
-                        className="cursor-pointer p-1 rounded-xs bg-[#8F4832] hover:bg-[#A63A24] text-white"
+                        className="cursor-pointer p-1 rounded-xs bg-[#B93822] hover:bg-[#992916] text-white"
                         title="Delete image permanently from album"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -641,7 +672,7 @@ export function InteractivePageCanvas({
                   </div>
 
                   {/* Dimension pill */}
-                  <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 bg-[#191816] text-[#FBF9F5] text-[9px] font-mono px-1.5 py-0.5 rounded-xs shadow-xs pointer-events-none whitespace-nowrap">
+                  <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 bg-[#191816]/90 text-[#FBF9F5] text-[9px] font-mono px-1.5 py-0.5 rounded-xs shadow-xs pointer-events-none whitespace-nowrap">
                     {Math.round(geom.widthPercent)}% × {Math.round(geom.heightPercent)}%
                   </div>
                 </>
