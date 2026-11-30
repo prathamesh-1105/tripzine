@@ -23,16 +23,16 @@ export interface CloudStorageProvider {
 
 /**
  * Returns current cloud storage configuration status.
- * In this deployment, Atelier Voyage operates in 100% private local storage
+ * In this deployment, Tripzine operates in 100% private local storage
  * without mandatory accounts or remote photo hosting.
  */
 export function getCloudStorageStatus(): CloudStorageStatus {
   return {
     isConfigured: false,
-    providerName: 'Atelier Local Private Storage (IndexedDB + localStorage)',
+    providerName: 'Tripzine Local Private Storage (IndexedDB + localStorage)',
     hostedSharingAvailable: false,
     storageType: 'local-private',
     message:
-      'Cloud synchronization and hosted web share links are unconfigured. Atelier Voyage operates strictly in private browser storage (IndexedDB + localStorage). Photographs remain solely on your device.',
+      'Cloud synchronization and hosted web share links are unconfigured. Tripzine operates strictly in private browser storage (IndexedDB + localStorage). Photographs remain solely on your device.',
   };
 }

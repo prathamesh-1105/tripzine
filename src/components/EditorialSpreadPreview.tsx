@@ -22,7 +22,7 @@ export function EditorialSpreadPreview() {
               Designed with the restraint of an art director.
             </h2>
             <p className="mt-3 text-sm text-[#5C564E] max-w-xl">
-              Unlike generic photo collages that crowd every square inch, Atelier Voyage balances
+              Unlike generic photo collages that crowd every square inch, Tripzine balances
               asymmetrical focal weight, generous margins, and destination-tuned typography.
             </p>
           </div>
@@ -73,7 +73,7 @@ export function EditorialSpreadPreview() {
             <div className="relative p-6 sm:p-10 md:p-14 flex flex-col justify-between min-h-[460px] sm:min-h-[560px] border-b md:border-b-0 md:border-r border-[#E8E2D5]">
               {/* Header / Chapter Label */}
               <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.25em] text-[#8F877E] font-medium">
-                <span>Atelier Voyage</span>
+                <span>Tripzine</span>
                 <span>Amalfi Monograph — Vol. I</span>
               </div>
 

@@ -1,5 +1,5 @@
 /**
- * Atelier Voyage Share & Export Service
+ * Tripzine Share & Export Service
  * Provides client-side project sharing:
  * - Summary generation for clipboard / messaging
  * - Web Share API integration with automatic fallback
@@ -19,14 +19,14 @@ export function generateAlbumShareSummary(album: AlbumProject): string {
   const dates = album.dates?.displayLabel ? ` (${album.dates.displayLabel})` : '';
 
   return [
-    `📖 ATELIER VOYAGE — TRAVEL MONOGRAPH`,
+    `📖 TRIPZINE — TRAVEL MONOGRAPH`,
     `Title: "${album.title}"`,
     `Destination: ${destination}${dates}`,
     `Editorial Pages: ${pageCount} Pages`,
     `Curated Photography: ${photoCount} Photographs`,
     `Theme: ${album.theme?.name || 'Archival Editorial'}`,
     ``,
-    `Designed with Atelier Voyage — Intelligent Travel Albums & Editorial Monographs.`,
+    `Designed with Tripzine — Intelligent Travel Albums & Editorial Monographs.`,
   ].join('\n');
 }
 

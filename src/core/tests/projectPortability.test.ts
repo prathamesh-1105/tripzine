@@ -127,7 +127,7 @@ describe('Project Portability, Backup & Sharing — Step 9 Tests', () => {
       const parsed: AtelierBackupArchive = JSON.parse(archiveText);
 
       assert.strictEqual(parsed.manifest.formatVersion, ATELIER_BACKUP_SCHEMA_VERSION);
-      assert.strictEqual(parsed.manifest.application, 'Atelier Voyage');
+      assert.strictEqual(parsed.manifest.application, 'Tripzine');
       assert.strictEqual(parsed.manifest.albumTitle, sampleProject.title);
       assert.strictEqual(parsed.manifest.destination, sampleProject.destination);
       assert.strictEqual(parsed.project.id, sampleProject.id);
@@ -169,7 +169,7 @@ describe('Project Portability, Backup & Sharing — Step 9 Tests', () => {
       const futureSchema = JSON.stringify({
         manifest: {
           formatVersion: '9.0.0',
-          application: 'Atelier Voyage',
+          application: 'Tripzine',
           exportedAt: new Date().toISOString(),
         },
         project: sampleProject,
@@ -185,7 +185,7 @@ describe('Project Portability, Backup & Sharing — Step 9 Tests', () => {
   describe('Sharing & Fallback Behavior', () => {
     it('generates an editorial text summary without exposing private paths or secrets', () => {
       const summary = generateAlbumShareSummary(sampleProject);
-      assert.ok(summary.includes('ATELIER VOYAGE'));
+      assert.ok(summary.includes('TRIPZINE'));
       assert.ok(summary.includes('Kyoto Zen Temples'));
       assert.ok(summary.includes('Kyoto, Japan'));
       assert.ok(summary.includes('Curated Photography: 1'));

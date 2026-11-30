@@ -9,7 +9,7 @@ export const ATELIER_BACKUP_SCHEMA_VERSION = '1.0.0';
 
 export interface AtelierBackupManifest {
   formatVersion: string;         // '1.0.0'
-  application: 'Atelier Voyage';
+  application: 'Tripzine' | 'Atelier Voyage';
   exportedAt: string;            // ISO 8601 string
   albumTitle: string;
   destination: string;

@@ -21,7 +21,7 @@ export function Navbar({ onCreateClick }: NavbarProps) {
               <BookOpen className="w-4 h-4 stroke-[1.5]" />
             </div>
             <span className="font-editorial-serif text-xl font-semibold tracking-wider text-[#191816] uppercase">
-              Atelier Voyage
+              Tripzine
             </span>
           </Link>
 

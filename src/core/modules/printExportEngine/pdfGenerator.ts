@@ -1,5 +1,5 @@
 /**
- * Atelier Voyage High-Fidelity PDF Generation Engine
+ * Tripzine High-Fidelity PDF Generation Engine
  * Built on pdf-lib for pure vector text/rules and embedded high-resolution photography.
  * Features:
  * - Optional Cover Page (with optional user cover photo or styled title cover)

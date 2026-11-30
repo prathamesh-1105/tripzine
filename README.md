@@ -1,13 +1,13 @@
-# Atelier Voyage — Intelligent Travel Album Designer
+# Tripzine — Intelligent Travel Album Designer
 > Transform raw travel memories into curated, museum-grade editorial photo books and monographs.
 
-Atelier Voyage is an intelligent travel monograph creation studio designed with the restraint and sophistication of an editorial art director. It automatically groups burst duplicates, evaluates photographic print quality, synthesizes destination-aware themes, lays out narrative multi-page albums, empowers fine-grained interactive studio editing with AI design assistance, generates print-ready ISO prepress PDFs with bleed and crop marks, and provides portable, secure `.atelier` backup and sharing.
+Tripzine is an intelligent travel monograph creation studio designed with the restraint and sophistication of an editorial art director. It automatically groups burst duplicates, evaluates photographic print quality, synthesizes destination-aware themes, lays out narrative multi-page albums, empowers fine-grained interactive studio editing with AI design assistance, generates print-ready ISO prepress PDFs with bleed and crop marks, and provides portable, secure `.atelier` backup and sharing.
 
 ---
 
 ## 🏛️ Quick Start & Local Development
 
-Atelier Voyage runs locally with Next.js 16 (Turbopack) and Node.js.
+Tripzine runs locally with Next.js 16 (Turbopack) and Node.js.
 
 ```bash
 # 1. Install dependencies

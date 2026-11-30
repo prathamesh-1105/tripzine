@@ -178,7 +178,7 @@ export async function analyzePhotosWithGemini(
   }
 
   // Build multimodal system prompt
-  const systemPrompt = `You are an expert editorial travel photographer and photo editor for a luxury monograph publishing house (Atelier Voyage).
+  const systemPrompt = `You are an expert editorial travel photographer and photo editor for a luxury monograph publishing house (Tripzine).
 Analyze each travel photograph with rigorous accuracy.
 Rules:
 - Describe visually observable subjects and scenes truthfully without inventing fictitious trip events or identifying private individuals.
@@ -259,7 +259,7 @@ export async function generateArtBriefWithGemini(
     throw new Error('GEMINI_API_KEY is not configured on the server');
   }
 
-  const systemPrompt = `You are the Executive Art Director for Atelier Voyage, an ultra-luxury bespoke travel monograph publishing house.
+  const systemPrompt = `You are the Executive Art Director for Tripzine, an ultra-luxury bespoke travel monograph publishing house.
 Create a comprehensive, tasteful Editorial Art Direction Brief for a multi-page travel book.
 Analyze the destination, title, mood, and photo palette to craft a cohesive design thesis.
 Return pure JSON matching the EditorialArtBrief schema.`;
@@ -335,7 +335,7 @@ export async function generateEditProposalWithGemini(
     throw new Error('GEMINI_API_KEY is not configured on the server');
   }
 
-  const systemPrompt = `You are an AI Design Assistant for Atelier Voyage travel monograph editor.
+  const systemPrompt = `You are an AI Design Assistant for Tripzine travel monograph editor.
 Convert natural language user design requests into safe, structured layout and styling modifications.
 CRITICAL SAFETY INVARIANTS:
 1. ONLY produce allowlisted operations:

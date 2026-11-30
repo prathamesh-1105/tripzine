@@ -1,9 +1,9 @@
-# Atelier Voyage — Intelligent Travel Album Designer
+# Tripzine — Intelligent Travel Album Designer
 ## System Architecture & Step 1 Foundation Specification
 
 ### 1. Product Vision & Philosophy
-**Atelier Voyage** is an intelligent travel monograph creation studio designed to bridge the roles of a travel photographer, photo editor, and editorial art director.
-Unlike generic SaaS photobook creators that crowd pages into dense geometric mosaics, Atelier Voyage emphasizes:
+**Tripzine** is an intelligent travel monograph creation studio designed to bridge the roles of a travel photographer, photo editor, and editorial art director.
+Unlike generic SaaS photobook creators that crowd pages into dense geometric mosaics, Tripzine emphasizes:
 - Editorial restraint (curated whitespace, asymmetric focal weight, golden-ratio rhythm)
 - Destination-aware design (custom color tokens, serif typography pairings, and layout rules tailored to geographical atmosphere)
 - Non-destructive curation (original photos are never deleted; duplicate candidates are soft-excluded with instant user restore capabilities)

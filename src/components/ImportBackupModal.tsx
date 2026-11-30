@@ -145,7 +145,7 @@ export function ImportBackupModal({
                   Select an .atelier or .json project archive
                 </p>
                 <p className="text-[11px] text-[#736B63] mt-1">
-                  Compatible with Atelier Voyage schema v1.0.0
+                  Compatible with Tripzine schema v1.0.0
                 </p>
               </div>
             </div>

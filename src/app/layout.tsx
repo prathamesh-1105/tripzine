@@ -18,7 +18,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Atelier Voyage — Intelligent Travel Albums & Editorial Monographs",
+  title: "Tripzine — Intelligent Travel Albums & Editorial Monographs",
   description:
     "Transform raw travel memories into curated, museum-grade photo books. Intelligent duplicate elimination, quality grading, destination-aware design, and press-ready 300 DPI PDF export.",
   keywords: [

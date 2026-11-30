@@ -1,5 +1,5 @@
 /**
- * Atelier Voyage Project Backup Importer & Validator
+ * Tripzine Project Backup Importer & Validator
  * Validates, sanitizes, and safely restores projects from .atelier backup archives.
  * Guarantees atomic restoration: never mutates or overwrites projects until validation succeeds.
  */
@@ -93,7 +93,7 @@ export function validateBackupArchive(fileContent: string): ImportValidationResu
   const schemaVersion = (typeof manifest.formatVersion === 'string' ? manifest.formatVersion : 'unknown');
   if (!schemaVersion.startsWith('1.')) {
     errors.push(
-      `Unsupported backup schema version "${schemaVersion}". This Atelier Voyage build supports version 1.x.`
+      `Unsupported backup schema version "${schemaVersion}". This Tripzine build supports version 1.x.`
     );
   }
 

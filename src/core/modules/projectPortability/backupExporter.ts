@@ -1,5 +1,5 @@
 /**
- * Atelier Voyage Project Backup Exporter
+ * Tripzine Project Backup Exporter
  * Bundles complete album document, themes, layouts, custom captions, and full-resolution
  * photo blobs into a versioned, portable .atelier archive.
  */
@@ -102,7 +102,7 @@ export async function exportProjectBackup(
 
   const manifest: AtelierBackupManifest = {
     formatVersion: ATELIER_BACKUP_SCHEMA_VERSION,
-    application: 'Atelier Voyage',
+    application: 'Tripzine',
     exportedAt: new Date().toISOString(),
     albumTitle: sanitizedProject.title,
     destination: sanitizedProject.destination,

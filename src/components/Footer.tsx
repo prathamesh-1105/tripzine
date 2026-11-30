@@ -11,7 +11,7 @@ export function Footer() {
         <div className="flex items-center gap-2.5">
           <BookOpen className="w-4 h-4 text-[#C89666]" />
           <span className="font-editorial-serif text-base tracking-wider uppercase font-semibold">
-            Atelier Voyage
+            Tripzine
           </span>
           <span className="text-[#8F877E]">• Local-first travel photo book studio</span>
         </div>
